@@ -1,12 +1,13 @@
 import { proxy } from 'hono/proxy'
 import { ApiError } from '../http.js'
 import { logUpstreamShape, shouldInspect } from './inspect.js'
+import { ucloudHeaders } from '../ucloud-headers.js'
 
 export const PROXY_RULES = [
-  { prefix: '/ucloud', origin: 'https://apiucloud.bupt.edu.cn' },
-  { prefix: '/file', origin: 'https://fileucloud.bupt.edu.cn', source: 'https://ucloud.bupt.edu.cn', anonymous: true },
+  { prefix: '/ucloud', origin: 'https://apiucloud.bupt.edu.cn', ucloud: true },
+  { prefix: '/file', origin: 'https://fileucloud.bupt.edu.cn', source: 'https://ucloud.bupt.edu.cn', anonymous: true, ucloud: true },
   { prefix: '/jwgl', origin: 'https://jwgl.bupt.edu.cn', source: 'https://jwgl.bupt.edu.cn' },
-  { prefix: '/office', origin: 'https://ucloud.bupt.edu.cn', source: 'https://ucloud.bupt.edu.cn', anonymous: true, keepPrefix: true },
+  { prefix: '/office', origin: 'https://ucloud.bupt.edu.cn', source: 'https://ucloud.bupt.edu.cn', anonymous: true, keepPrefix: true, ucloud: true },
 ]
 
 export function mountProxyRoutes(app) {
@@ -29,7 +30,16 @@ export function mountProxyRoutes(app) {
       const inspectedRequest = inspect && (request.headers.get('content-type') || '').includes('json') ? request.clone() : null
       const started = Date.now()
       try {
-        const response = await proxy(target, { raw: request, redirect: 'manual', strictConnectionProcessing: true })
+        const response = await proxy(target, {
+          raw: request, redirect: 'manual', strictConnectionProcessing: true,
+          // Normalize after Hono removes hop-by-hop and Accept-Encoding headers.
+          ...(rule.ucloud ? { customFetch: (upstream) => fetch(new Request(upstream, {
+            headers: ucloudHeaders(upstream.headers, {
+              clientHeaders: c.req.raw.headers, url: upstream.url,
+              kind: rule.prefix === '/ucloud' ? 'api' : 'resource', method: upstream.method,
+            }),
+          })) } : {}),
+        })
         // 学校的 CORS 规则由本后端面向前端的规则替换。
         for (const name of [...response.headers.keys()]) {
           if (name.startsWith('access-control-')) response.headers.delete(name)

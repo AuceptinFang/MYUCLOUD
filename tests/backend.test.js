@@ -40,16 +40,36 @@ test('UCloud 登录保留 CAS、OAuth 和用户信息的接口契约', async (t)
     return Response.json({ code: 200, data: { id: 'test-user' } })
   })
   const { app } = backend()
-  const response = await post(app, '/api/login', { username: 'student', password: 'cas-password' })
+  const browser = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36'
+  const response = await app.request('/api/login', {
+    method: 'POST', body: JSON.stringify({ username: 'student', password: 'cas-password' }),
+    headers: {
+      'Content-Type': 'application/json', 'User-Agent': browser,
+      Origin: 'https://u.aucept.in', Referer: 'https://u.aucept.in/',
+      Cookie: 'myu-session=must-not-leak', 'X-Forwarded-For': '192.0.2.10',
+      'Accept-Language': 'en-US,en;q=0.9',
+    },
+  })
   assert.equal(response.status, 200)
   const data = await response.json()
   assert.equal(data.token, 'ucloud-test-token')
   assert.equal(data.authHeaders['Blade-Auth'], data.token)
   assert.equal(data.userInfo.body.data.id, 'test-user')
   assert.equal(calls[1].options.redirect, 'manual')
-  assert.equal(calls[1].options.headers.Cookie, 'CAS=test-cookie')
+  assert.equal(new Headers(calls[1].options.headers).get('Cookie'), 'CAS=test-cookie')
   assert.equal(calls[1].options.body.get('password'), 'cas-password')
   assert.equal(calls[2].options.body.get('ticket'), 'ST-test')
+  for (const [index, { options }] of calls.entries()) {
+    const headers = new Headers(options.headers)
+    assert.equal(headers.get('User-Agent'), browser)
+    assert.equal(headers.get('Accept-Language'), 'en-US,en;q=0.9')
+    assert.equal(headers.has('X-Forwarded-For'), false)
+    assert.equal(headers.get('Cookie'), index === 1 ? 'CAS=test-cookie' : null)
+    assert.equal(headers.get('Sec-Fetch-Mode'), index < 2 ? 'navigate' : 'cors')
+    assert.equal(headers.get('Sec-Fetch-Site'), index === 1 ? 'same-origin' : 'same-site')
+    assert.equal(headers.get('Origin'), index === 0 ? null : index === 1 ? 'https://auth.bupt.edu.cn' : 'https://ucloud.bupt.edu.cn')
+    assert.ok(!headers.get('Referer').includes('aucept.in'))
+  }
   assert.equal(response.headers.get('Cache-Control'), 'no-store')
 })
 

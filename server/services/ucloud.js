@@ -1,4 +1,6 @@
 import { ApiError } from '../http.js'
+import { ucloudHeaders } from '../ucloud-headers.js'
+import { fetchUcloud } from '../ucloud-fetch.js'
 
 const SERVICE_URL = 'https://ucloud.bupt.edu.cn'
 const API_BASE_URL = 'https://apiucloud.bupt.edu.cn'
@@ -30,9 +32,15 @@ function describeError(error) {
   }
 }
 
-async function fetchUpstream(url, options, stage) {
+async function fetchUpstream(url, options, stage, clientHeaders) {
   try {
-    return await fetch(url, options)
+    return await fetchUcloud(url, {
+      ...options,
+      headers: ucloudHeaders(options.headers, {
+        clientHeaders, url, method: options.method,
+        kind: stage.startsWith('cas-') ? 'navigation' : 'api',
+      }),
+    })
   } catch (error) {
     error.stage = stage
     error.upstream = new URL(url).hostname
@@ -113,13 +121,11 @@ function pickCasError(html) {
   )
 }
 
-async function casLogin(username, password) {
-  const loginUrl = `https://auth.bupt.edu.cn/authserver/login?service=${encodeURIComponent(
-    SERVICE_URL,
-  )}`
+async function casLogin(username, password, clientHeaders) {
+  const loginUrl = `https://auth.bupt.edu.cn/authserver/login?service=${SERVICE_URL}`
 
   serverLog('cas:get:start', { loginUrl, service: SERVICE_URL })
-  const loginPage = await fetchUpstream(loginUrl, { redirect: 'manual' }, 'cas-get')
+  const loginPage = await fetchUpstream(loginUrl, { redirect: 'manual' }, 'cas-get', clientHeaders)
   const cookies = getCookies(loginPage.headers)
   const loginHtml = await loginPage.text()
   const execution = pickInputValue(loginHtml, 'execution')
@@ -159,10 +165,9 @@ async function casLogin(username, password) {
     headers: {
       Cookie: cookies,
       'Content-Type': 'application/x-www-form-urlencoded',
-      'User-Agent': 'Mozilla/5.0',
     },
     body: form,
-  }, 'cas-post')
+  }, 'cas-post', clientHeaders)
 
   const location = casResponse.headers.get('location') || ''
   const ticket = location ? new URL(location).searchParams.get('ticket') || '' : ''
@@ -192,7 +197,7 @@ async function casLogin(username, password) {
   }
 }
 
-async function exchangeToken(ticket) {
+async function exchangeToken(ticket, clientHeaders) {
   const body = new URLSearchParams({
     ticket,
     grant_type: 'third',
@@ -212,7 +217,7 @@ async function exchangeToken(ticket) {
       'Content-Type': 'application/x-www-form-urlencoded',
     },
     body,
-  }, 'oauth-token')
+  }, 'oauth-token', clientHeaders)
   const result = await readRemoteResponse(response)
 
   serverLog('oauth:token:done', {
@@ -224,7 +229,7 @@ async function exchangeToken(ticket) {
   return result
 }
 
-async function getUserInfo(accessToken) {
+async function getUserInfo(accessToken, clientHeaders) {
   serverLog('ucloud:info:start', {
     url: INFO_URL,
     accessToken: redact(accessToken),
@@ -236,7 +241,7 @@ async function getUserInfo(accessToken) {
       'Tenant-Id': TENANT_ID,
       'Blade-Auth': accessToken,
     },
-  }, 'user-info')
+  }, 'user-info', clientHeaders)
   const result = await readRemoteResponse(response)
 
   serverLog('ucloud:info:done', {
@@ -248,19 +253,19 @@ async function getUserInfo(accessToken) {
   return result
 }
 
-export async function loginUcloud({ username = '', password = '' }) {
+export async function loginUcloud({ username = '', password = '' }, clientHeaders) {
   if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {
     throw new ApiError(400, 'username and password are required')
   }
   try {
-    const cas = await casLogin(username, password)
+    const cas = await casLogin(username, password, clientHeaders)
     if (!cas.post.ticket) {
       throw new ApiError(401, {
         success: false, stage: 'cas-login',
         msg: cas.post.error || 'CAS login did not return ticket', cas,
       })
     }
-    const tokenResponse = await exchangeToken(cas.post.ticket)
+    const tokenResponse = await exchangeToken(cas.post.ticket, clientHeaders)
     const accessToken = tokenResponse.body?.access_token || ''
     if (!tokenResponse.ok || !accessToken) {
       throw new ApiError(tokenResponse.status || 502, {
@@ -269,7 +274,7 @@ export async function loginUcloud({ username = '', password = '' }) {
         cas, tokenResponse,
       })
     }
-    const userInfo = await getUserInfo(accessToken)
+    const userInfo = await getUserInfo(accessToken, clientHeaders)
     return {
       success: true, token: accessToken, access_token: accessToken,
       refresh_token: tokenResponse.body?.refresh_token || '',

@@ -18,7 +18,7 @@ export function createBackend({ getSessionStore, allowedOrigins }) {
     c.header('Cache-Control', 'no-store')
     await next()
   })
-  app.post('/api/login', async (c) => c.json(await loginUcloud(await readJson(c.req.raw))))
+  app.post('/api/login', async (c) => c.json(await loginUcloud(await readJson(c.req.raw), c.req.raw.headers)))
   app.route('/api/jwgl', createJwglRoutes(createJwglService(getSessionStore)))
   mountProxyRoutes(app)
   app.notFound((c) => c.json({ success: false, msg: '接口不存在' }, 404))

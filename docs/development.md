@@ -62,6 +62,12 @@ npm run server
 
 路由和业务模块使用 Web Request/Response、fetch 和 Streams，Node 文件系统依赖集中在会话存储及启动适配中。项目提供本地构建与 Node 运行方式，教务登录使用 `sessionId` 协议。
 
+UCloud 登录、业务、文件和 Office 请求通过 `server/ucloud-headers.js` 统一生成出站头。代理只保留鉴权、请求体格式、Range 和缓存等业务字段，不向学校透传本站 Cookie、来源地址、转发 IP、追踪信息或额外设备提示。CAS 只使用学校返回的 Cookie，上传请求体和文件查询签名保持原样。`server/ucloud-fetch.js` 通过 Undici 的 dispatcher 接口保留 CAS 导航模式，避免 Node Fetch 在真正发包时将其改成 cors；它沿用全局 dispatcher 的连接与代理配置。导航适配依赖 Node 内置 Undici 的版本化 dispatcher 注册表，升级 Node 时需复查真实发包结果。
+
+网页请求沿用浏览器 UA、语言和基础 Client Hints，并按学校来源重建 Origin、Referer 和 Fetch Metadata。Agent、空 UA 或自定义 App UA 使用统一的 Chrome 默认信息；后端环境变量 `UCLOUD_USER_AGENT` 可覆盖浏览器 UA，并重新生成匹配的基础 Client Hints。默认版本需要随浏览器版本维护。压缩格式只宣告当前运行时能够解码的类型，Range 请求使用 identity。
+
+这只减少 HTTP 头中额外暴露的客户端信息，不改变账号身份、出口 IP、TLS 握手、HTTP/2 参数或请求时序，也不保证与官网流量不可区分。
+
 ```sh
 npm test
 ```
