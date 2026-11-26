@@ -26,7 +26,24 @@ export function responseErrorMessage(response, body, label = '请求') {
   return `${label}失败，请稍后重试。`
 }
 
-export async function fetchBackend(url, options = {}, { timeoutMs = 30000, streaming = false } = {}) {
+// 学校接口返回 401 时交给登录续期处理；拿到新的 Blade-Auth 就重发一次，续不了把原响应交回调用方
+let renewBladeAuth = null
+export function setBladeAuthRenewal(handler) { renewBladeAuth = handler }
+
+export async function fetchBackend(url, options = {}, settings) {
+  const response = await sendBackend(url, options, settings)
+  const used = response.status === 401 && renewBladeAuth ? new Headers(options.headers).get('Blade-Auth') : ''
+  if (!used) return response
+  let next = ''
+  try { next = await renewBladeAuth(used) } catch { /* 按原响应处理 */ }
+  if (!next) return response
+  await response.body?.cancel().catch(() => {})
+  const headers = new Headers(options.headers)
+  headers.set('Blade-Auth', next)
+  return sendBackend(url, { ...options, headers }, settings)
+}
+
+async function sendBackend(url, options, { timeoutMs = 30000, streaming = false } = {}) {
   if (STATIC_PREVIEW) throw new Error(PREVIEW_MESSAGE)
   const headersTimeout = new AbortController()
   const timeout = streaming ? headersTimeout.signal : AbortSignal.timeout(timeoutMs)

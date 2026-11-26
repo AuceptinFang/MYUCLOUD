@@ -3,15 +3,18 @@ import { STATIC_PREVIEW, PREVIEW_MESSAGE, backendUrl } from '../utils/runtime.js
 import { uploadWithProgress } from './upload.js'
 
 export const TOKEN_KEY = 'mock-ucloud-blade-auth'
-// 只给「复制给 Agent」用：网页本身不续期，agent 的命令行工具拿它换新 token
+// 网页和 agent 的命令行工具都用它换新 token（见 ucloud-renewal.js）
 export const REFRESH_TOKEN_KEY = 'mock-ucloud-refresh-token'
+export const TOKEN_EXPIRES_KEY = 'mock-ucloud-token-expires-at'
 export const DEFAULT_LOGIN_URL = '/api/login'
 export const DEFAULT_DEBUG_URL = '/ucloud/ykt-basics/info'
 export const BUSINESS_AUTH = 'Basic c3dvcmQ6c3dvcmRfc2VjcmV0'
 export const TENANT_ID = '000000'
+const OAUTH_AUTH = 'Basic cG9ydGFsOnBvcnRhbF9zZWNyZXQ='
 
 const API_PATHS = {
   userInfo: '/ucloud/ykt-basics/info',
+  oauthToken: '/ucloud/ykt-basics/oauth/token',
   courses: '/ucloud/ykt-site/site/list/student/current',
   assignments: '/ucloud/ykt-site/work/student/list',
   surveyTodo: '/ucloud/ykt-activity/survey/page/todo',
@@ -109,6 +112,22 @@ export function pickToken(body) {
   ]
 
   return candidates.find((value) => typeof value === 'string' && value.length > 0) || ''
+}
+
+// 标准 OAuth refresh_token 授权，学校可能同时发回新的 refresh_token
+export async function refreshBladeToken(refreshToken) {
+  const response = await fetchBackend(API_PATHS.oauthToken, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      Authorization: OAUTH_AUTH,
+      'Tenant-Id': TENANT_ID,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken }),
+  })
+
+  return readResponse(response)
 }
 
 export function isTokenExpired(result) {

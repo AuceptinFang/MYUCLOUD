@@ -8,6 +8,7 @@ import {
   DEFAULT_LOGIN_URL,
   TENANT_ID,
   REFRESH_TOKEN_KEY,
+  TOKEN_EXPIRES_KEY,
   TOKEN_KEY,
   assertUcloudOk,
   isTokenExpired,
@@ -27,6 +28,7 @@ import {
   submitAssignment,
   uploadBusinessResource,
 } from './api/ucloud'
+import { createTokenRenewal, isSameAccount, readTokenExpiry } from './api/ucloud-renewal.js'
 import AuthBar from './components/common/AuthBar.vue'
 import AssignmentStatus from './components/common/AssignmentStatus.vue'
 import AssignmentDetailPanel from './components/common/AssignmentDetailPanel.vue'
@@ -72,6 +74,12 @@ const password = ref('')
 const loginUrl = ref(DEFAULT_LOGIN_URL)
 const bladeToken = ref(STATIC_PREVIEW ? '' : localStorage.getItem(TOKEN_KEY) || '')
 const refreshToken = ref(STATIC_PREVIEW ? '' : localStorage.getItem(REFRESH_TOKEN_KEY) || '')
+const bladeTokenExpiresAt = ref(STATIC_PREVIEW ? null : Number(localStorage.getItem(TOKEN_EXPIRES_KEY)) || readTokenExpiry(bladeToken.value))
+const tokenRenewal = createTokenRenewal({
+  getSession: () => ({ token: bladeToken.value, refreshToken: refreshToken.value, expiresAt: bladeTokenExpiresAt.value }),
+  save: ({ token, refreshToken: next, expiresAt }) => saveBladeToken(token, 'refresh-token', next, expiresAt),
+  log: (label, data) => log(label, data),
+})
 const agentCopyLabel = ref('')
 const apiUrl = ref(DEFAULT_DEBUG_URL)
 const logs = ref([])
@@ -623,12 +631,17 @@ function normalizeBladeTokenInput(value) {
     .trim()
 }
 
-function saveBladeToken(nextToken, source, nextRefreshToken = '') {
+function saveBladeToken(nextToken, source, nextRefreshToken = '', expiresAt = readTokenExpiry(nextToken)) {
   bladeToken.value = nextToken
   localStorage.setItem(TOKEN_KEY, nextToken)
   refreshToken.value = nextRefreshToken
   if (nextRefreshToken) localStorage.setItem(REFRESH_TOKEN_KEY, nextRefreshToken)
   else localStorage.removeItem(REFRESH_TOKEN_KEY)
+  bladeTokenExpiresAt.value = expiresAt
+  if (expiresAt) localStorage.setItem(TOKEN_EXPIRES_KEY, String(expiresAt))
+  else localStorage.removeItem(TOKEN_EXPIRES_KEY)
+  // 续期换来的 token 延续当前会话，其他来源都是新会话
+  if (source !== 'refresh-token') tokenRenewal.reset()
   log('auth:blade-token-saved', {
     source,
     token: nextToken,
@@ -673,7 +686,7 @@ async function login() {
     }
 
     const nextRefreshToken = typeof result.body?.refresh_token === 'string' ? result.body.refresh_token : ''
-    saveBladeToken(nextToken, 'password-login', nextRefreshToken)
+    saveBladeToken(nextToken, 'password-login', nextRefreshToken, readTokenExpiry(nextToken, result.body?.tokenResponse?.body?.expires_in))
 
     await loadStudyData()
   } catch (error) {
@@ -1432,6 +1445,9 @@ function clearToken() {
   localStorage.removeItem(TOKEN_KEY)
   refreshToken.value = ''
   localStorage.removeItem(REFRESH_TOKEN_KEY)
+  bladeTokenExpiresAt.value = null
+  localStorage.removeItem(TOKEN_EXPIRES_KEY)
+  tokenRenewal.reset()
   log('auth:token-cleared', {
     storageKey: TOKEN_KEY,
   })
@@ -1450,6 +1466,16 @@ function checkAuth(result, label) {
     throw new Error('Token 已过期，请重新登录')
   }
   assertUcloudOk(result, label)
+}
+
+// 另一个标签页续期后跟着换用新凭证，免得两边各自续期、互相顶掉 refresh_token
+function adoptRenewedToken(event) {
+  if (event.key !== TOKEN_KEY || !event.newValue || event.oldValue !== bladeToken.value
+    || !isSameAccount(event.oldValue, event.newValue)) return
+  tokenRenewal.retire(bladeToken.value)
+  bladeToken.value = event.newValue
+  refreshToken.value = localStorage.getItem(REFRESH_TOKEN_KEY) || ''
+  bladeTokenExpiresAt.value = Number(localStorage.getItem(TOKEN_EXPIRES_KEY)) || readTokenExpiry(event.newValue)
 }
 
 // 复制给 agent 的提示词带上当前凭证；命令行工具与网页用同一个后端
@@ -1484,6 +1510,8 @@ watch(activeView, (view) => {
 
 onMounted(() => {
   window.addEventListener('hashchange', syncViewFromHash)
+  window.addEventListener('storage', adoptRenewedToken)
+  tokenRenewal.start()
 
   log('page:mounted', {
     href: window.location.href,
@@ -1504,6 +1532,8 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('hashchange', syncViewFromHash)
+  window.removeEventListener('storage', adoptRenewedToken)
+  tokenRenewal.stop()
 })
 </script>
 

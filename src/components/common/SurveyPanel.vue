@@ -172,7 +172,8 @@ async function confirmSubmit() {
   }
 }
 
-watch(() => [props.surveyId, props.token], loadSurvey, { immediate: true })
+// 续期只换 token，不重新读取；登录状态变了才重读，否则作答中途会被打回开始页
+watch(() => [props.surveyId, Boolean(props.token)], loadSurvey, { immediate: true })
 watch(() => props.userId, restoreDraft)
 watch(
   answers,

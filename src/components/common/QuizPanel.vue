@@ -341,7 +341,8 @@ function isSelected(answer, optionId) {
   return Array.isArray(answer) && answer.includes(optionId)
 }
 
-watch(() => [props.quizId, props.token], loadQuiz, { immediate: true })
+// 续期只换 token，不重新读取；登录状态变了才重读，否则作答中途会被打回开始页
+watch(() => [props.quizId, Boolean(props.token)], loadQuiz, { immediate: true })
 onBeforeUnmount(() => {
   stopTicker()
   for (const question of questions.value) flushText(question)

@@ -158,6 +158,8 @@ Content-Type: application/x-www-form-urlencoded
 grant_type=refresh_token&refresh_token=<refresh_token>
 ```
 
+成功响应与上一步相同，可能带回新的 `refresh_token`，此后要改用新的。网页（[src/api/ucloud-renewal.js](../src/api/ucloud-renewal.js)）在到期前 15 分钟续期，请求遇到 401 时也会续期一次再重发；命令行工具见 [agent/client.js](../agent/client.js)。
+
 ## 调用云平台业务接口
 
 `apiucloud.bupt.edu.cn` 上的业务接口通常需要携带：
