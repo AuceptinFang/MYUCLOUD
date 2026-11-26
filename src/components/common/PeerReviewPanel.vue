@@ -12,6 +12,8 @@ const props = defineProps({
   assignmentId: { type: String, required: true },
   title: { type: String, default: '' },
   token: { type: String, default: '' },
+  // 会话编号：换账号或退出时才变，续期换 token 时不变
+  session: { type: Number, default: 0 },
   rules: { type: Object, default: () => ({}) },
   submitView: { type: Object, default: null },
   batchRequested: { type: Boolean, default: false },
@@ -21,7 +23,7 @@ const {
   rows, page, total, loading, error, selected, detail, detailLoading, detailError,
   score, evaluation, saving, saveError, saved, needsCheck, now, editable,
   loadList, openReview, closeReview, saveReview, verifySaved,
-} = usePeerReview({ token: toRef(props, 'token'), assignmentId: toRef(props, 'assignmentId'), rules: toRef(props, 'rules'), expired: () => emit('expired') })
+} = usePeerReview({ token: toRef(props, 'token'), session: toRef(props, 'session'), assignmentId: toRef(props, 'assignmentId'), rules: toRef(props, 'rules'), expired: () => emit('expired') })
 const officialUrl = computed(() => buildPeerReviewUrl(props.assignmentId, props.title))
 const windowState = computed(() => reviewWindow(props.rules, now.value))
 const received = computed(() => receivedReviews(props.submitView))
@@ -50,7 +52,7 @@ watch([score, evaluation], () => { confirming.value = false; saved.value = false
 watch(detail, () => { loadFiles() })
 watch(() => props.batchRequested, (value) => { if (value) prepareBatch() }, { immediate: true })
 watch([batchScore, batchEvaluation], () => { batchConfirming.value = false })
-watch([() => props.token, () => props.assignmentId], () => {
+watch([() => props.session, () => props.assignmentId], () => {
   batchController?.abort()
   batchOpen.value = false
   batchRows.value = []
@@ -130,15 +132,15 @@ async function prepareBatch() {
   batchRows.value = []
   batchController?.abort()
   batchController = new AbortController()
-  const token = props.token
+  const { token, session } = props
   try {
     const rows = await getAllPeerReviews(token, props.assignmentId, { signal: batchController.signal })
-    if (!alive || token !== props.token) return
+    if (!alive || session !== props.session) return
     batchRows.value = batchReviewCandidates(rows, props.rules)
   } catch (cause) {
-    if (alive && token === props.token) batchError.value = friendlyError(cause)
+    if (alive && session === props.session) batchError.value = friendlyError(cause)
   } finally {
-    if (alive && token === props.token) { batchLoading.value = false; emit('batch-opened') }
+    if (alive && session === props.session) { batchLoading.value = false; emit('batch-opened') }
   }
 }
 
@@ -148,18 +150,18 @@ async function confirmBatch() {
   batchProgress.value = { completed: 0, skipped: 0, total: batchRows.value.length }
   batchError.value = ''
   batchController = new AbortController()
-  const token = props.token
+  const { token, session } = props
   try {
-    const result = await submitReviewBatch({ token, assignmentId: props.assignmentId, plannedIds: batchRows.value.map((row) => row.id), rules: props.rules, score: batchScore.value, evaluation: batchEvaluation.value, signal: batchController.signal, onProgress: (progress) => { if (alive && token === props.token) batchProgress.value = progress } })
-    if (!alive || token !== props.token) return
+    const result = await submitReviewBatch({ token, assignmentId: props.assignmentId, plannedIds: batchRows.value.map((row) => row.id), rules: props.rules, score: batchScore.value, evaluation: batchEvaluation.value, signal: batchController.signal, onProgress: (progress) => { if (alive && session === props.session) batchProgress.value = progress } })
+    if (!alive || session !== props.session) return
     batchResult.value = result
     batchConfirming.value = false
     if (result.error) batchError.value = `${result.error} 已停止后续评分，请先刷新名单核对学校记录。`
     await loadList(1)
     emit('updated')
   } catch (cause) {
-    if (alive && token === props.token) { batchError.value = friendlyError(cause); batchConfirming.value = false }
-  } finally { if (alive && token === props.token) batchSaving.value = false }
+    if (alive && session === props.session) { batchError.value = friendlyError(cause); batchConfirming.value = false }
+  } finally { if (alive && session === props.session) batchSaving.value = false }
 }
 </script>
 

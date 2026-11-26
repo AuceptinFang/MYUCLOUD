@@ -4,7 +4,8 @@ import { assertUcloudOk, isTokenExpired } from '../api/ucloud.js'
 import { getPeerReview, getPeerReviews, submitPeerReview } from '../api/peer-review.js'
 import { canReview, reviewPayload } from '../utils/peer-review.js'
 
-export function usePeerReview({ token, assignmentId, rules, expired = () => {}, api = { getPeerReview, getPeerReviews, submitPeerReview } }) {
+// session 是会话编号：换账号或退出时才变。续期只换 token，不清空正在评阅的作业
+export function usePeerReview({ token, session, assignmentId, rules, expired = () => {}, api = { getPeerReview, getPeerReviews, submitPeerReview } }) {
   const rows = ref([])
   const page = ref(1)
   const total = ref(0)
@@ -142,7 +143,7 @@ export function usePeerReview({ token, assignmentId, rules, expired = () => {}, 
     await verifySaved()
   }
 
-  watch([token, assignmentId], () => {
+  watch([session, assignmentId], () => {
     generation++
     controllers.forEach((controller) => controller.abort())
     saving.value = false

@@ -15,11 +15,12 @@ function setup(t, api) {
   const scope = effectScope()
   t.after(() => scope.stop())
   const token = ref('test-token')
+  const session = ref(1)
   const assignmentId = ref('1000000000000000001')
   const rules = ref({})
   let expired = 0
-  const state = scope.run(() => usePeerReview({ token, assignmentId, rules, api, expired: () => { expired++ } }))
-  return { ...state, token, assignmentId, rules, expirations: () => expired }
+  const state = scope.run(() => usePeerReview({ token, session, assignmentId, rules, api, expired: () => { expired++ } }))
+  return { ...state, token, session, assignmentId, rules, expirations: () => expired }
 }
 
 test('互评开关不以标题推断，仅个人作业的学校开关生效', () => {
@@ -141,12 +142,32 @@ test('切换作业或账号清空互评，迟到的详情和旧账号 401 不能
   })
   const pending = state.openReview({ id: 'old', canEnter: 1 })
   state.token.value = 'new-test-token'
+  state.session.value++
   assert.equal(state.selected.value, null)
   resolveOld({ result: { ok: false, status: 401, body: { code: 401 } } })
   await pending
   assert.equal(state.detail.value, null)
   assert.equal(state.expirations(), 0)
   assert.equal(state.detailError.value, '')
+})
+
+test('续期只换 token，不清空正在评阅的作业，之后的请求用新 token', async (t) => {
+  const tokens = []
+  const state = setup(t, {
+    getPeerReviews: async (token) => { tokens.push(token); return result({ records: [{ id: 'r1', isEvaluated: 0, canEnter: true }], total: 1 }) },
+    getPeerReview: async () => result({ assignmentContent: '实验报告', score: 0, evaluation: '' }),
+    submitPeerReview: async () => result({}),
+  })
+  await until(() => !state.loading.value)
+  await state.openReview({ id: 'r1', canEnter: true })
+  state.score.value = 4
+  state.token.value = 'renewed-token'
+  await nextTick()
+  assert.equal(state.selected.value.id, 'r1')
+  assert.equal(state.score.value, 4)
+  assert.equal(state.rows.value.length, 1)
+  await state.loadList()
+  assert.deepEqual(tokens, ['test-token', 'renewed-token'])
 })
 
 test('自己的作业已提交时，未评的互评仍是独立待办；全部评完才完成', () => {

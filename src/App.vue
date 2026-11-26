@@ -108,7 +108,8 @@ const assignmentTab = ref('detail')
 const assignmentPeerOpened = ref(false)
 const reviewBatchRequested = ref(false)
 const peerReviewEnabled = computed(() => hasPeerReview(selectedAssignment.value, assignmentDetail.value))
-watch([routeAssignmentId, bladeToken], () => { assignmentTab.value = 'detail'; assignmentPeerOpened.value = false; reviewBatchRequested.value = false }, { flush: 'sync' })
+// 换作业或换会话时回到作业详情；续期换 token 不算，否则评阅到一半面板会被关掉
+watch([routeAssignmentId, ucloudSession], () => { assignmentTab.value = 'detail'; assignmentPeerOpened.value = false; reviewBatchRequested.value = false }, { flush: 'sync' })
 const assignmentSubmitView = ref(null)
 const assignmentResources = ref([])
 const submittedResources = ref([])
@@ -787,9 +788,10 @@ async function loadStudyData() {
 async function refreshPeerReviewTasks() {
   const token = bladeToken.value
   if (!token) return
+  const session = ucloudSession.value
   const request = ++peerTodoRequest
   const { tasks, errors } = await loadPeerReviewTasks(token, assignments.value, { previous: peerReviewTasks.value })
-  if (token !== bladeToken.value || request !== peerTodoRequest) return
+  if (session !== ucloudSession.value || request !== peerTodoRequest) return
   peerReviewTasks.value = tasks
   peerTodoWarning.value = errors.length ? '部分互评待办未能更新，请刷新重试；作业提交状态不代表互评已完成。' : ''
 }
@@ -1702,6 +1704,7 @@ onUnmounted(() => {
         :assignment-id="String(selectedAssignment?.id || '')"
         :title="selectedAssignment?.title || assignmentDetail?.assignmentTitle || ''"
         :token="bladeToken"
+        :session="ucloudSession"
         :rules="assignmentDetail?.assignmentMutualEvaluation || {}"
         :submit-view="assignmentSubmitView"
         :batch-requested="reviewBatchRequested"
