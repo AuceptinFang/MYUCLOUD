@@ -75,6 +75,9 @@ const password = ref('')
 const loginUrl = ref(DEFAULT_LOGIN_URL)
 const bladeToken = ref(STATIC_PREVIEW ? '' : localStorage.getItem(TOKEN_KEY) || '')
 const refreshToken = ref(STATIC_PREVIEW ? '' : localStorage.getItem(REFRESH_TOKEN_KEY) || '')
+// 会话编号：登录、退出、手动换凭证时加一，续期换 token 时不变。
+// 要判断「是不是换了会话、旧结果还能不能用」时看它，不看 token；token 只是会定期更换的凭证
+const ucloudSession = ref(0)
 const bladeTokenExpiresAt = ref(STATIC_PREVIEW ? null : Number(localStorage.getItem(TOKEN_EXPIRES_KEY)) || readTokenExpiry(bladeToken.value))
 const tokenRenewal = createTokenRenewal({
   getSession: () => ({ token: bladeToken.value, refreshToken: refreshToken.value, expiresAt: bladeTokenExpiresAt.value }),
@@ -642,7 +645,10 @@ function saveBladeToken(nextToken, source, nextRefreshToken = '', expiresAt = re
   if (expiresAt) localStorage.setItem(TOKEN_EXPIRES_KEY, String(expiresAt))
   else localStorage.removeItem(TOKEN_EXPIRES_KEY)
   // 续期换来的 token 延续当前会话，其他来源都是新会话
-  if (source !== 'refresh-token') tokenRenewal.reset()
+  if (source !== 'refresh-token') {
+    ucloudSession.value++
+    tokenRenewal.reset()
+  }
   log('auth:blade-token-saved', {
     source,
     token: nextToken,
@@ -1448,6 +1454,7 @@ function clearToken() {
   localStorage.removeItem(REFRESH_TOKEN_KEY)
   bladeTokenExpiresAt.value = null
   localStorage.removeItem(TOKEN_EXPIRES_KEY)
+  ucloudSession.value++
   tokenRenewal.reset()
   log('auth:token-cleared', {
     storageKey: TOKEN_KEY,
@@ -1740,6 +1747,7 @@ onUnmounted(() => {
         </div>
       </section>
       <SurveyPanel
+        :session="ucloudSession"
         :survey-id="routeSurveyId"
         :token="bladeToken"
         :user-id="String(userInfo?.id || '')"
@@ -1770,6 +1778,7 @@ onUnmounted(() => {
         </div>
       </section>
       <QuizPanel
+        :session="ucloudSession"
         :quiz-id="routeQuizId"
         :token="bladeToken"
         :user-id="String(userInfo?.id || '')"

@@ -25,6 +25,11 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  // 会话编号：换账号或退出时才变，续期换 token 时不变
+  session: {
+    type: Number,
+    default: 0,
+  },
   userId: {
     type: String,
     default: '',
@@ -172,8 +177,8 @@ async function confirmSubmit() {
   }
 }
 
-// 续期只换 token，不重新读取；登录状态变了才重读，否则作答中途会被打回开始页
-watch(() => [props.surveyId, Boolean(props.token)], loadSurvey, { immediate: true })
+// 看会话编号而不是 token：续期换 token 时重读会把作答中途打回开始页
+watch(() => [props.surveyId, props.session], loadSurvey, { immediate: true })
 watch(() => props.userId, restoreDraft)
 watch(
   answers,
