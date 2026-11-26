@@ -6,7 +6,7 @@ Claude Code、Codex 这类能运行终端命令的 agent，可以不打开网页
 
 ## 使用
 
-1. 在网页上登录 UCloud，点页头的「复制给 Agent」。
+1. 在网页上登录 UCloud，点页头的「连接 Agent」，在弹出的说明里点「复制提示词」。
 2. 把复制的提示词粘贴给 agent。agent 会下载 `agent/myu.mjs`，用提示词里的凭证运行 `auth`，再读 `guide` 里的规则。
 
 提示词里带有当前的 Blade-Auth 和 refresh_token，会出现在 agent 的对话记录里。网页在 token 到期前自动续期，工具在 token 过期或运行 `session-check` 时续期，两边用的是同一份 refresh_token；续期失败就要回网页重新登录，再复制一次。用 Blade-Auth 登录网页时没有 refresh_token，复制出的凭证大约 2 小时后失效。
