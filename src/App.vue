@@ -773,7 +773,8 @@ async function loadStudyData() {
       }),
     )
     activityTasks.value = nextActivityTasks
-    await refreshPeerReviewTasks()
+    // 互评待办要逐个作业读取详情和名单，放到后台，不拖住首页其余内容
+    refreshPeerReviewTasks().catch((error) => logError('study:peer-review:error', error))
 
     lastLoadedAt.value = new Date().toLocaleString()
     syncViewFromHash()
