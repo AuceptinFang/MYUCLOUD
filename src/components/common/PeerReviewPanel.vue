@@ -16,9 +16,8 @@ const props = defineProps({
   session: { type: Number, default: 0 },
   rules: { type: Object, default: () => ({}) },
   submitView: { type: Object, default: null },
-  batchRequested: { type: Boolean, default: false },
 })
-const emit = defineEmits(['expired', 'updated', 'batch-opened'])
+const emit = defineEmits(['expired', 'updated'])
 const {
   rows, page, total, loading, error, selected, detail, detailLoading, detailError,
   score, evaluation, saving, saveError, saved, needsCheck, now, editable,
@@ -50,7 +49,6 @@ onBeforeUnmount(() => { alive = false; fileRequest++; batchController?.abort() }
 watch(selected, () => { confirming.value = false })
 watch([score, evaluation], () => { confirming.value = false; saved.value = false })
 watch(detail, () => { loadFiles() })
-watch(() => props.batchRequested, (value) => { if (value) prepareBatch() }, { immediate: true })
 watch([batchScore, batchEvaluation], () => { batchConfirming.value = false })
 watch([() => props.session, () => props.assignmentId], () => {
   batchController?.abort()
@@ -140,7 +138,7 @@ async function prepareBatch() {
   } catch (cause) {
     if (alive && session === props.session) batchError.value = friendlyError(cause)
   } finally {
-    if (alive && session === props.session) { batchLoading.value = false; emit('batch-opened') }
+    if (alive && session === props.session) batchLoading.value = false
   }
 }
 
@@ -169,7 +167,7 @@ async function confirmBatch() {
   <section class="section-block peer-review-panel">
     <div class="section-header">
       <div><h2>作业互评</h2><p>{{ title }}</p></div>
-      <a :href="officialUrl" target="_blank" rel="noopener noreferrer">在 UCloud 打开 ↗</a>
+      <a class="review-link" :href="officialUrl" target="_blank" rel="noopener noreferrer">在 UCloud 打开 ↗</a>
     </div>
 
     <div class="review-rules">
@@ -186,7 +184,7 @@ async function confirmBatch() {
     <p v-if="!token" class="notice" role="status">请先登录，再查看分配给你的互评作业。</p>
 
     <template v-else-if="!selected">
-      <div class="review-list-heading"><h3>我评阅的作业</h3><div class="review-actions"><button class="button-secondary" type="button" :disabled="loading || batchSaving" @click="loadList()">{{ loading ? '读取中…' : '刷新列表' }}</button><button type="button" :disabled="batchLoading || batchSaving || windowState !== 'open'" @click="prepareBatch">一键互评</button></div></div>
+      <div class="review-list-heading"><h3>我评阅的作业</h3><div class="review-actions"><button class="button-secondary" type="button" :disabled="loading || batchSaving" @click="loadList()">{{ loading ? '读取中…' : '刷新列表' }}</button><button v-if="!batchOpen" type="button" :disabled="batchLoading || batchSaving || windowState !== 'open'" @click="prepareBatch">一键互评</button></div></div>
       <section v-if="batchOpen" class="review-batch" aria-label="一键互评设置">
         <h3>统一评分</h3><p>只处理未评且当前可评的作业，已有评分不会覆盖。请先阅读作业，再决定是否使用相同评分。</p>
         <p v-if="batchLoading" role="status">正在读取全部待评名单…</p>
@@ -236,7 +234,7 @@ async function confirmBatch() {
           <h4>作业附件</h4>
           <p v-if="filesLoading" role="status">正在读取附件信息…</p>
           <p v-else-if="!files.length">无附件</p>
-          <div v-for="file in files" :key="file.id" class="review-file"><span>{{ file.name }}</span><a v-if="file.preview" :href="file.preview" target="_blank" rel="noopener noreferrer">打开预览 ↗</a><button v-else class="button-secondary" type="button" :disabled="previewing === file.id" @click="previewFile(file)">{{ previewing === file.id ? '获取中…' : '获取预览' }}</button></div>
+          <div v-for="file in files" :key="file.id" class="review-file"><span>{{ file.name }}</span><a v-if="file.preview" class="review-link" :href="file.preview" target="_blank" rel="noopener noreferrer">打开预览 ↗</a><button v-else class="button-secondary" type="button" :disabled="previewing === file.id" @click="previewFile(file)">{{ previewing === file.id ? '获取中…' : '获取预览' }}</button></div>
           <p v-if="fileError" class="notice error" role="alert">{{ fileError }} <button class="button-secondary" type="button" @click="loadFiles">重新读取附件</button></p>
         </section>
         <form class="review-form" @submit.prevent="startConfirmation">
@@ -263,6 +261,8 @@ async function confirmBatch() {
 .review-rules dd { margin: 4px 0 0; font-size: 14px; }
 .review-rules details { margin-top: 16px; }
 .review-rules summary { cursor: pointer; color: var(--cloud-blue); margin-bottom: 12px; }
+.review-link { flex-shrink: 0; color: var(--primary); font-size: 13px; font-weight: 500; text-decoration: none; }
+.review-link:hover { color: var(--cloud-blue-strong); text-decoration: underline; }
 .review-list-heading, .review-file, .review-actions, .review-pagination { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .review-list { list-style: none; margin: 0; padding: 0; }
 .review-row { display: flex; align-items: center; gap: 24px; justify-content: space-between; padding: 22px 0; border-bottom: 1px solid var(--line); }

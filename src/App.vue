@@ -106,10 +106,9 @@ const selectedAssignment = ref(null)
 const assignmentDetail = ref(null)
 const assignmentTab = ref('detail')
 const assignmentPeerOpened = ref(false)
-const reviewBatchRequested = ref(false)
 const peerReviewEnabled = computed(() => hasPeerReview(selectedAssignment.value, assignmentDetail.value))
 // 换作业或换会话时回到作业详情；续期换 token 不算，否则评阅到一半面板会被关掉
-watch([routeAssignmentId, ucloudSession], () => { assignmentTab.value = 'detail'; assignmentPeerOpened.value = false; reviewBatchRequested.value = false }, { flush: 'sync' })
+watch([routeAssignmentId, ucloudSession], () => { assignmentTab.value = 'detail'; assignmentPeerOpened.value = false }, { flush: 'sync' })
 const assignmentSubmitView = ref(null)
 const assignmentResources = ref([])
 const submittedResources = ref([])
@@ -1151,13 +1150,12 @@ function openTodoItem(item) {
   openAssignment(item)
 }
 
-function openPeerReviewTodo(item, batch = false) {
+function openPeerReviewTodo(item) {
   const assignment = assignments.value.find((entry) => String(entry.id) === item.activityId)
   if (!assignment) return
   openAssignment(assignment)
   assignmentTab.value = 'review'
   assignmentPeerOpened.value = true
-  reviewBatchRequested.value = batch
 }
 
 function openSurvey(survey) {
@@ -1607,7 +1605,6 @@ onUnmounted(() => {
           title="待办"
           empty-text="暂无待办"
           :assignments="visibleAssignments"
-          @batch-review="openPeerReviewTodo($event, true)"
           :last-loaded-at="lastLoadedAt"
           :loading="loadingStudy"
           :loading-assignment-id="loadingAssignmentId"
@@ -1708,8 +1705,6 @@ onUnmounted(() => {
         :session="ucloudSession"
         :rules="assignmentDetail?.assignmentMutualEvaluation || {}"
         :submit-view="assignmentSubmitView"
-        :batch-requested="reviewBatchRequested"
-        @batch-opened="reviewBatchRequested = false"
         @updated="refreshPeerReviewTasks"
         @expired="handleTokenExpiry('assignment')"
       />
