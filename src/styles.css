@@ -868,11 +868,6 @@ p {
   gap: 14px;
 }
 
-.assignment-summary {
-  display: grid;
-  gap: 16px;
-}
-
 .assignment-summary-main {
   display: grid;
   gap: 12px;
@@ -880,46 +875,31 @@ p {
 }
 
 .assignment-facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 9px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  margin: 0;
 }
 
-.assignment-fact {
-  --fact-color: var(--cloud-blue);
-  display: grid;
-  gap: 5px;
-  min-width: 0;
-  border: 1px solid #e3e7ec;
-  border-radius: 7px;
-  background: #fbfcfd;
-  box-shadow: inset 2px 0 0 var(--fact-color);
-  padding: 10px 12px;
-}
-
-.assignment-fact.deadline-fact.level-danger,
-.assignment-fact.deadline-fact.level-overdue {
-  --fact-color: var(--deadline-red);
-}
-
-.assignment-fact.deadline-fact.level-warning {
-  --fact-color: var(--warning);
-}
-
-.assignment-fact.submitted-fact {
-  --fact-color: var(--success-green);
-}
-
-.assignment-fact span {
+.assignment-facts dt {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
-.assignment-fact strong {
+.assignment-facts dd {
+  margin: 4px 0 0;
   overflow-wrap: anywhere;
-  font-size: 12px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
-  line-height: 1.45;
+}
+
+.deadline-fact.level-danger dd,
+.deadline-fact.level-overdue dd {
+  color: var(--deadline-red);
+}
+
+.deadline-fact.level-warning dd {
+  color: var(--warning);
 }
 
 .assignment-summary-main p {
@@ -933,14 +913,8 @@ p {
 .assignment-content-box {
   max-width: 100%;
   margin: 0;
-  padding: 14px 16px;
-  border: 1px solid #d9e5ec;
-  border-radius: 7px;
-  background: var(--cloud-blue-soft);
-  box-shadow: inset 3px 0 0 var(--cloud-blue);
   color: var(--ink);
-  font-size: 15px;
-  font-weight: 550;
+  font-size: 14px;
   line-height: 1.75;
   white-space: normal;
   word-break: break-word;
@@ -948,14 +922,14 @@ p {
 
 .assignment-content-box p {
   margin: 0;
+  color: inherit;
   /* 覆盖祖先 .assignment-summary-main p 的 pre-wrap：
      富文本里的制表符/前导空格不应保留成缩进 */
   white-space: normal;
 }
 
 pre.assignment-content-box {
-  max-height: 220px;
-  overflow: auto;
+  white-space: pre-wrap;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Microsoft YaHei",
     "微软雅黑", "Noto Sans CJK SC", monospace;
   font-size: 12px;
@@ -964,16 +938,6 @@ pre.assignment-content-box {
 
 .assignment-submit-box {
   position: relative;
-  display: grid;
-  gap: 14px;
-  border: 1px solid #e1e6eb;
-  border-radius: 8px;
-  background: var(--paper-subtle);
-  padding: 15px;
-}
-
-.assignment-submit-box.drag-active {
-  border-color: var(--cloud-blue);
 }
 
 .drop-overlay {
@@ -988,57 +952,6 @@ pre.assignment-content-box {
   color: var(--cloud-blue-strong);
   font-size: 15px;
   pointer-events: none;
-}
-
-.file-drop-zone {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  min-height: 88px;
-  align-content: center;
-  border: 1px dashed #c9d3dc;
-  border-radius: 8px;
-  background: #ffffff;
-  color: var(--muted);
-  cursor: pointer;
-  font-weight: 400;
-  padding: 14px;
-  text-align: center;
-}
-
-.file-drop-zone:hover:not(:disabled) {
-  border-color: var(--cloud-blue);
-  background: var(--cloud-blue-soft);
-}
-
-.file-drop-zone strong {
-  color: #4b5869;
-  font-size: 14px;
-}
-
-.file-drop-zone span {
-  font-size: 12px;
-}
-
-.subsection-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.subsection-header > div {
-  display: grid;
-  gap: 3px;
-}
-
-.subsection-header strong {
-  font-size: 14px;
-}
-
-.subsection-header span {
-  color: var(--muted);
-  font-size: 11px;
 }
 
 .assignment-resources {
@@ -2144,7 +2057,6 @@ pre.assignment-content-box {
     gap: 2px;
   }
 
-  .assignment-facts,
   .skeleton-facts {
     grid-template-columns: 1fr;
   }

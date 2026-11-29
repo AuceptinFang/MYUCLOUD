@@ -165,18 +165,16 @@ async function confirmBatch() {
 
 <template>
   <section class="section-block peer-review-panel">
-    <div class="section-header">
-      <div><h2>作业互评</h2><p>{{ title }}</p></div>
-      <a class="review-link" :href="officialUrl" target="_blank" rel="noopener noreferrer">在 UCloud 打开 ↗</a>
-    </div>
-
     <div class="review-rules">
-      <dl>
-        <div v-if="rules.evaluateAmount"><dt>每人评阅</dt><dd>{{ rules.evaluateAmount }} 份</dd></div>
-        <div v-if="rules.evaluateStartTime"><dt>开始时间</dt><dd>{{ rules.evaluateStartTime }}</dd></div>
-        <div v-if="rules.evaluateEndTime"><dt>截止时间</dt><dd>{{ rules.evaluateEndTime }}</dd></div>
-        <div v-if="rules.isEvaluatorAnonymous !== undefined"><dt>评阅方式</dt><dd>{{ Number(rules.isEvaluatorAnonymous) === 1 ? '匿名评阅' : '非匿名评阅' }}</dd></div>
-      </dl>
+      <div class="review-rules-head">
+        <dl>
+          <div v-if="rules.evaluateAmount"><dt>每人评阅</dt><dd>{{ rules.evaluateAmount }} 份</dd></div>
+          <div v-if="rules.evaluateStartTime"><dt>开始时间</dt><dd>{{ rules.evaluateStartTime }}</dd></div>
+          <div v-if="rules.evaluateEndTime"><dt>截止时间</dt><dd>{{ rules.evaluateEndTime }}</dd></div>
+          <div v-if="rules.isEvaluatorAnonymous !== undefined"><dt>评阅方式</dt><dd>{{ Number(rules.isEvaluatorAnonymous) === 1 ? '匿名评阅' : '非匿名评阅' }}</dd></div>
+        </dl>
+        <a class="review-link" :href="officialUrl" target="_blank" rel="noopener noreferrer">在 UCloud 打开 ↗</a>
+      </div>
       <details v-if="rules.evaluateRule"><summary>互评规则</summary><SafeReviewContent :content="rules.evaluateRule" /></details>
     </div>
     <p v-if="windowState === 'not-started'" class="notice" role="status">互评尚未开始。</p>
@@ -261,6 +259,7 @@ async function confirmBatch() {
 .review-rules dd { margin: 4px 0 0; font-size: 14px; }
 .review-rules details { margin-top: 16px; }
 .review-rules summary { cursor: pointer; color: var(--cloud-blue); margin-bottom: 12px; }
+.review-rules-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .review-link { flex-shrink: 0; color: var(--primary); font-size: 13px; font-weight: 500; text-decoration: none; }
 .review-link:hover { color: var(--cloud-blue-strong); text-decoration: underline; }
 .review-list-heading, .review-file, .review-actions, .review-pagination { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
@@ -284,5 +283,5 @@ async function confirmBatch() {
 .batch-targets { display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 0; list-style: none; }
 .received-reviews article { border-top: 1px solid var(--line); padding-top: 16px; overflow-wrap: anywhere; }
 .received-reviews article p { white-space: pre-wrap; margin-top: 10px; }
-@media (max-width: 640px) { .review-row { align-items: flex-start; flex-direction: column; gap: 12px; } .review-list-heading, .section-header { align-items: flex-start; flex-wrap: wrap; } .review-file { flex-wrap: wrap; } }
+@media (max-width: 640px) { .review-row { align-items: flex-start; flex-direction: column; gap: 12px; } .review-list-heading, .review-rules-head { align-items: flex-start; flex-wrap: wrap; } .review-file { flex-wrap: wrap; } }
 </style>

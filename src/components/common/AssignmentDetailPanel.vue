@@ -56,10 +56,12 @@ const emit = defineEmits(['submit'])
 const fileInput = ref(null)
 const pickedFiles = ref([])
 const assignmentContent = ref('')
+// 没交时不显示「我的提交」，提交状态已经在页头
 const sections = computed(() => [
   { key: 'requirements', title: '作业要求', files: props.resources },
-  { key: 'submission', title: '作业', files: props.submittedResources },
-])
+  { key: 'submission', title: '我的提交', files: props.submittedResources },
+].filter((group) => group.key !== 'submission'
+  || !props.submitView || isSubmitViewSubmitted(props.submitView) || group.files.length))
 const submittedContent = computed(() => isSubmitViewSubmitted(props.submitView)
   ? String(props.submitView?.assignmentContent ?? '').trim() : '')
 const attachmentError = ref('')
@@ -78,10 +80,6 @@ watch(
   },
 )
 
-function getAssignmentTitle(assignment, detail) {
-  return detail?.assignmentTitle || detail?.title || assignment?.title || assignment?.raw?.assignmentTitle || '作业详情'
-}
-
 function getAssignmentDescription(assignment, detail) {
   return (
     detail?.assignmentDescription ||
@@ -92,10 +90,6 @@ function getAssignmentDescription(assignment, detail) {
     assignment?.raw?.content ||
     ''
   )
-}
-
-function getAssignmentChapter(assignment, detail) {
-  return detail?.chapterName || detail?.chapter || assignment?.chapter || '选择作业后显示详情'
 }
 
 function getObjectValue(value) {
@@ -483,13 +477,6 @@ function submitAssignment() {
   />
   <section class="section-block assignment-detail-panel">
     <p v-if="attachmentError" class="notice error" role="alert">{{ attachmentError }}</p>
-    <div class="section-header">
-      <div>
-        <h2>作业详情</h2>
-        <p>{{ assignment ? `${getAssignmentTitle(assignment, detail)} · ${getAssignmentChapter(assignment, detail)}` : '选择作业后显示详情' }}</p>
-      </div>
-    </div>
-
     <div v-if="!assignment" class="empty-state empty-state-card">
       <span class="empty-cloud" aria-hidden="true"><i /><i /></span>
       <strong>尚未选择作业</strong>
@@ -514,27 +501,24 @@ function submitAssignment() {
     </section>
 
     <template v-else>
-      <div class="assignment-summary">
-        <div class="assignment-facts">
-          <div class="assignment-fact deadline-fact" :class="`level-${assignment.level}`">
-            <span>截止时间</span>
-            <strong>{{ getAssignmentDeadline(assignment, detail) || '未设置' }}</strong>
-          </div>
-          <div v-if="getAssignmentBeginTime(assignment, detail)" class="assignment-fact">
-            <span>开始时间</span>
-            <strong>{{ getAssignmentBeginTime(assignment, detail) }}</strong>
-          </div>
-          <div v-if="getAssignmentSubmitTime(assignment, detail)" class="assignment-fact submitted-fact">
-            <span>提交时间</span>
-            <strong>{{ getAssignmentSubmitTime(assignment, detail) }}</strong>
-          </div>
-          <div v-if="getAssignmentClassName(assignment, detail)" class="assignment-fact">
-            <span>班级</span>
-            <strong>{{ getAssignmentClassName(assignment, detail) }}</strong>
-          </div>
+      <dl class="assignment-facts">
+        <div class="deadline-fact" :class="`level-${assignment.level}`">
+          <dt>截止时间</dt>
+          <dd>{{ getAssignmentDeadline(assignment, detail) || '未设置' }}</dd>
         </div>
-
-      </div>
+        <div v-if="getAssignmentBeginTime(assignment, detail)">
+          <dt>开始时间</dt>
+          <dd>{{ getAssignmentBeginTime(assignment, detail) }}</dd>
+        </div>
+        <div v-if="getAssignmentSubmitTime(assignment, detail)">
+          <dt>提交时间</dt>
+          <dd>{{ getAssignmentSubmitTime(assignment, detail) }}</dd>
+        </div>
+        <div v-if="getAssignmentClassName(assignment, detail)">
+          <dt>班级</dt>
+          <dd>{{ getAssignmentClassName(assignment, detail) }}</dd>
+        </div>
+      </dl>
 
       <section v-for="group in sections" :key="group.key" class="assignment-part" :aria-label="group.title">
         <h3>{{ group.title }}</h3>
@@ -554,7 +538,7 @@ function submitAssignment() {
         </div>
         <SafeReviewContent v-else-if="submittedContent" :content="submittedContent" />
         <p v-else-if="!group.files.length" class="assignment-part-empty">
-          {{ !submitView ? '未读取到提交记录' : isSubmitViewSubmitted(submitView) ? '本次提交没有正文或附件' : '尚未提交作业' }}
+          {{ submitView ? '本次提交没有正文或附件' : '未读取到提交记录' }}
         </p>
 
         <div v-if="group.files.length" class="attachment-list">
@@ -584,16 +568,17 @@ function submitAssignment() {
         </div>
       </section>
 
-      <div
+      <section
         v-if="hasCommentText(getAssignmentComment(assignment, detail, submitView))"
-        class="assignment-comment-box"
+        class="assignment-part"
+        aria-label="教师评语"
       >
-        <span class="assignment-comment-label">教师评语</span>
-        {{ getAssignmentComment(assignment, detail, submitView) }}
-      </div>
+        <h3>教师评语</h3>
+        <p class="assignment-comment">{{ getAssignmentComment(assignment, detail, submitView) }}</p>
+      </section>
 
       <form
-        class="assignment-submit-box"
+        class="assignment-part assignment-submit-box"
         :class="{ 'drag-active': dragActive }"
         @submit.prevent="submitAssignment"
         @dragenter.prevent="onDragEnter"
@@ -601,22 +586,14 @@ function submitAssignment() {
         @dragleave="onDragLeave"
         @drop.prevent="onDrop"
       >
-        <div class="subsection-header">
-          <div>
-            <strong>{{ isPastDeadline ? '补交作业' : '提交作业' }}</strong>
-            <span v-if="isPastDeadline">已过截止时间，提交后会记为补交</span>
-            <span v-else>填写内容或添加附件后提交，可直接把文件拖到这里</span>
-          </div>
-        </div>
+        <h3>{{ isPastDeadline ? '补交作业' : '提交作业' }}</h3>
 
-        <label class="submit-content">
-          提交内容
-          <textarea
-            v-model="assignmentContent"
-            placeholder="输入本次作业提交内容"
-            spellcheck="false"
-          />
-        </label>
+        <textarea
+          v-model="assignmentContent"
+          aria-label="提交内容"
+          placeholder="提交内容"
+          spellcheck="false"
+        />
 
         <div v-if="pickedFiles.length > 0" class="picked-file-list">
           <div v-for="file in pickedFiles" :key="fileKey(file)" class="picked-file-row">
@@ -631,16 +608,6 @@ function submitAssignment() {
             >×</button>
           </div>
         </div>
-        <button
-          v-else
-          :disabled="submitting"
-          class="file-drop-zone"
-          type="button"
-          @click="fileInput?.click()"
-        >
-          <strong>拖拽文件到此处</strong>
-          <span>或点击选择文件，支持多个</span>
-        </button>
 
         <div v-if="dragActive" class="drop-overlay" aria-hidden="true">
           <strong>松开即可添加附件</strong>
@@ -694,4 +661,5 @@ function submitAssignment() {
 .assignment-part + .assignment-part { border-top: 1px solid var(--line, #d9dfe6); padding-top: 1.25rem; }
 .assignment-part > h3 { margin: 0; font-size: 1.1rem; }
 .assignment-part-empty { margin: 0; }
+.assignment-comment { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>
