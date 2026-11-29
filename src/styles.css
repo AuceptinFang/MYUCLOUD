@@ -881,6 +881,13 @@ p {
   margin: 0;
 }
 
+/* 不加框，只用左侧色条区分：截止时间按紧急程度变色，提交时间为绿色 */
+.assignment-facts > div {
+  --fact-color: var(--cloud-blue);
+  padding-left: 12px;
+  box-shadow: inset 3px 0 0 var(--fact-color);
+}
+
 .assignment-facts dt {
   color: var(--muted);
   font-size: 12px;
@@ -889,17 +896,37 @@ p {
 .assignment-facts dd {
   margin: 4px 0 0;
   overflow-wrap: anywhere;
-  font-size: 14px;
+  font-size: 16px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-.deadline-fact.level-danger dd,
-.deadline-fact.level-overdue dd {
-  color: var(--deadline-red);
+/* 班级可能是作业发布到的所有分组拼成的一长串，只显示一行，完整内容放悬停提示 */
+.class-fact {
+  min-width: 0;
+  max-width: 20em;
 }
 
-.deadline-fact.level-warning dd {
-  color: var(--warning);
+.class-fact dd {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deadline-fact:is(.level-danger, .level-overdue) {
+  --fact-color: var(--deadline-red);
+}
+
+.deadline-fact.level-warning {
+  --fact-color: var(--warning);
+}
+
+.assignment-facts .submitted-fact {
+  --fact-color: var(--success-green);
+}
+
+.deadline-fact:is(.level-danger, .level-overdue, .level-warning) dd {
+  color: var(--fact-color);
 }
 
 .assignment-summary-main p {

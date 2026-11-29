@@ -529,13 +529,13 @@ function submitAssignment() {
           <dt>开始时间</dt>
           <dd>{{ getAssignmentBeginTime(assignment, detail) }}</dd>
         </div>
-        <div v-if="getAssignmentSubmitTime(assignment, detail)">
+        <div v-if="getAssignmentSubmitTime(assignment, detail)" class="submitted-fact">
           <dt>提交时间</dt>
           <dd>{{ getAssignmentSubmitTime(assignment, detail) }}</dd>
         </div>
-        <div v-if="getAssignmentClassName(assignment, detail)">
+        <div v-if="getAssignmentClassName(assignment, detail)" class="class-fact">
           <dt>班级</dt>
-          <dd>{{ getAssignmentClassName(assignment, detail) }}</dd>
+          <dd :title="getAssignmentClassName(assignment, detail)">{{ getAssignmentClassName(assignment, detail) }}</dd>
         </div>
       </dl>
 
