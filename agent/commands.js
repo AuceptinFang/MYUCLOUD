@@ -169,7 +169,6 @@ export async function assignment(client, { id }) {
           attachments: await resourcesById(client, (view.attachmentIds || []).map(String)),
           score: Number(view.score) >= 0 ? view.score : null,
           comment: htmlToText(view.assignmentComment),
-          isLate: Number(view.isOvertimeCommit) === 1,
         }
       : { submitted: false },
   }

@@ -443,7 +443,7 @@ function clearPickedFiles() {
   }
 }
 
-// 学校后端不校验 isOvertimeCommit，截止后照样接受提交，所以前端不再拦，截止后只提示会记为补交
+// 截止后能否补交由后端判断（isOvertimeCommit 为 1 时拒绝），前端不拦，只把标题改成「补交作业」
 const isPastDeadline = computed(() => {
   const deadline = parseBeijingTime(getAssignmentDeadline(props.assignment, props.detail))
   return deadline !== null && deadline < Date.now()
