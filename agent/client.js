@@ -60,7 +60,7 @@ export function createClient({ store = createSessionStore(), backend, fetch = gl
   }
 
   function requireSession() {
-    if (!session?.token) throw new CliError('还没有登录凭证：请先运行 auth <token>（在 MYUCLOUD 网页登录后，点页头的「连接 Agent」复制提示词）')
+    if (!session?.token) throw new CliError('还没有登录凭证：请先运行 auth <token>（在 MYUCLOUD 网页登录后，点页头的「复制 AI 提示词」）')
     return session
   }
 
@@ -103,7 +103,7 @@ export function createClient({ store = createSessionStore(), backend, fetch = gl
     const used = session?.token
     let { response, body } = await send(method, path, options)
     if (isExpired(response, body) && (used !== session?.token || await refresh())) ({ response, body } = await send(method, path, options))
-    if (isExpired(response, body)) throw new CliError('登录凭证已过期且无法刷新：请在 MYUCLOUD 网页重新登录，再点「连接 Agent」复制新的提示词')
+    if (isExpired(response, body)) throw new CliError('登录凭证已过期且无法刷新：请在 MYUCLOUD 网页重新登录，再点「复制 AI 提示词」')
     if (!response.ok || body?.success === false || (body?.code && body.code !== 200)) {
       throw new CliError(`${method} ${path} 失败：${body?.msg || response.status}`, { status: response.status, body })
     }

@@ -29,7 +29,6 @@ import {
   uploadBusinessResource,
 } from './api/ucloud'
 import { createTokenRenewal, isSameAccount, readTokenExpiry } from './api/ucloud-renewal.js'
-import AgentDialog from './components/common/AgentDialog.vue'
 import AuthBar from './components/common/AuthBar.vue'
 import AssignmentStatus from './components/common/AssignmentStatus.vue'
 import AssignmentDetailPanel from './components/common/AssignmentDetailPanel.vue'
@@ -84,7 +83,7 @@ const tokenRenewal = createTokenRenewal({
   save: ({ token, refreshToken: next, expiresAt }) => saveBladeToken(token, 'refresh-token', next, expiresAt),
   log: (label, data) => log(label, data),
 })
-const agentOpen = ref(false)
+const agentCopyLabel = ref('')
 const apiUrl = ref(DEFAULT_DEBUG_URL)
 const logs = ref([])
 const loggingIn = ref(false)
@@ -1487,14 +1486,23 @@ function adoptRenewedToken(event) {
   bladeTokenExpiresAt.value = Number(localStorage.getItem(TOKEN_EXPIRES_KEY)) || readTokenExpiry(event.newValue)
 }
 
-// 给 agent 的提示词带上当前凭证；命令行工具与网页用同一个后端。复制时才生成，拿到的是续期后的最新凭证
-function buildCurrentAgentPrompt() {
-  return buildAgentPrompt({
+// 给 agent 的提示词带上当前凭证；命令行工具与网页用同一个后端。点击时才生成，拿到的是续期后的最新凭证
+async function copyAgentPrompt() {
+  const text = buildAgentPrompt({
     cliUrl: new URL('agent/myu.mjs', document.baseURI).href,
     backend: BACKEND_ORIGIN || window.location.origin,
     token: bladeToken.value,
     refreshToken: refreshToken.value,
   })
+  try {
+    await navigator.clipboard.writeText(text)
+    agentCopyLabel.value = refreshToken.value ? '已复制' : '已复制（2 小时内有效）'
+  } catch {
+    window.prompt('复制下面的提示词，粘贴给 agent', text)
+    agentCopyLabel.value = ''
+    return
+  }
+  setTimeout(() => { agentCopyLabel.value = '' }, 2500)
 }
 
 function clearLogs() {
@@ -1545,7 +1553,8 @@ onUnmounted(() => {
     :plugins="plugins"
     @change-view="setView"
     @feedback="feedbackOpen = true"
-    @agent="agentOpen = true"
+    :agent-copy-label="agentCopyLabel"
+    @copy-agent="copyAgentPrompt"
   >
     <template v-if="activeView === 'study'">
       <AuthBar
@@ -1821,12 +1830,6 @@ onUnmounted(() => {
       :build-report="buildCurrentFeedbackReport"
       :initial-category="activeView === 'assignment' ? 'submit' : 'display'"
       @close="feedbackOpen = false"
-    />
-    <AgentDialog
-      v-if="agentOpen"
-      :build-prompt="buildCurrentAgentPrompt"
-      :renewable="Boolean(refreshToken)"
-      @close="agentOpen = false"
     />
   </AppShell>
 </template>

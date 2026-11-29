@@ -193,7 +193,7 @@ test('命令行解析位置参数和选项，未登录时给出获取凭证的�
   await run(['whoami'], { client, stdout: { write: (text) => { output += text } } })
   assert.equal(JSON.parse(output).user.id, '7')
   client.clear()
-  await assert.rejects(run(['courses'], { client, stdout: { write() {} } }), /连接 Agent/)
+  await assert.rejects(run(['courses'], { client, stdout: { write() {} } }), /复制 AI 提示词/)
 })
 
 test('htmlToText 去掉标签并保留图片地址', () => {

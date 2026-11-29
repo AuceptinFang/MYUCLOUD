@@ -1,4 +1,4 @@
-// 「连接 Agent」复制的提示词：让 agent 下载命令行工具、保存当前凭证，再按 guide 的规则操作
+// 页头「复制 AI 提示词」的内容：让 agent 下载命令行工具、保存当前凭证，再按 guide 的规则操作
 const shellQuote = (value) => `'${String(value).replace(/'/g, `'\\''`)}'`
 
 export function buildAgentPrompt({ cliUrl, backend, token, refreshToken = '' }) {

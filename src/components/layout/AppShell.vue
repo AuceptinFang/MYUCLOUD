@@ -19,9 +19,10 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  agentCopyLabel: { type: String, default: '' },
 })
 
-const emit = defineEmits(['change-view', 'feedback', 'agent'])
+const emit = defineEmits(['change-view', 'feedback', 'copy-agent'])
 const shell = ref(null)
 const content = ref(null)
 const reportCoverUrl = normalizeReportCoverUrl(import.meta.env.VITE_REPORT_COVER_URL)
@@ -83,11 +84,10 @@ onUnmounted(() => {
         <button
           v-if="authenticated && !STATIC_PREVIEW"
           type="button"
-          aria-haspopup="dialog"
-          title="让 Claude Code 等 agent 替你操作课程、作业、问卷和测验"
-          @click="emit('agent')"
+          title="粘贴给 Claude Code 等 agent，它就能替你操作课程、作业、问卷和测验。提示词里带着你的登录凭证，只给自己信任的 agent"
+          @click="emit('copy-agent')"
         >
-          连接 Agent
+          <span aria-live="polite">{{ agentCopyLabel || '复制 AI 提示词' }}</span>
         </button>
         <button v-if="!STATIC_PREVIEW" type="button" @click="emit('feedback')">反馈</button>
         <span v-if="authenticated" class="system-account">{{ userLabel }}</span>
