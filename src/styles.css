@@ -930,27 +930,18 @@ p {
 
 pre.assignment-content-box {
   white-space: pre-wrap;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Microsoft YaHei",
-    "微软雅黑", "Noto Sans CJK SC", monospace;
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.assignment-submit-box {
-  position: relative;
+  font-family: inherit;
 }
 
 .drop-overlay {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  z-index: 2;
+  z-index: 1000;
   display: grid;
   place-items: center;
-  border: 2px dashed var(--cloud-blue);
-  border-radius: 8px;
   background: rgba(238, 244, 247, 0.92);
   color: var(--cloud-blue-strong);
-  font-size: 15px;
+  font-size: 16px;
   pointer-events: none;
 }
 

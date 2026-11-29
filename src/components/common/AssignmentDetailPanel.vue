@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import SafeReviewContent from './SafeReviewContent.vue'
 import VideoPreview from './VideoPreview.vue'
 import { fetchBackend, friendlyError, responseErrorMessage } from '../../api/http.js'
@@ -68,6 +68,7 @@ const attachmentError = ref('')
 const previewingId = ref('')
 const videoPreview = ref(null)
 const downloadingId = ref('')
+const submitForm = ref(null)
 const dragDepth = ref(0)
 const dragActive = computed(() => dragDepth.value > 0)
 
@@ -395,27 +396,45 @@ function hasDraggedFiles(event) {
   return Array.from(event.dataTransfer?.types || []).includes('Files')
 }
 
-function onDragEnter(event) {
-  if (!hasDraggedFiles(event)) return
-  dragDepth.value += 1
+// 文件拖进窗口任何位置都算添加附件。只认从系统拖进来的文件（页面里拖图片、文字不算），
+// 提交区不可见（切到互评页、还在读取）时不接
+let internalDrag = false
+
+function canAcceptDrop(event) {
+  return !internalDrag && hasDraggedFiles(event) && submitForm.value?.getClientRects().length > 0
 }
 
-function onDragOver(event) {
-  if (!hasDraggedFiles(event)) return
-  event.dataTransfer.dropEffect = props.submitting ? 'none' : 'copy'
+const dragHandlers = {
+  dragstart() { internalDrag = true },
+  dragend() { internalDrag = false; dragDepth.value = 0 },
+  dragenter(event) {
+    if (!canAcceptDrop(event)) return
+    event.preventDefault()
+    dragDepth.value += 1
+  },
+  dragover(event) {
+    if (!canAcceptDrop(event)) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = props.submitting ? 'none' : 'copy'
+  },
+  dragleave(event) {
+    if (!canAcceptDrop(event)) return
+    dragDepth.value = Math.max(0, dragDepth.value - 1)
+  },
+  drop(event) {
+    if (!canAcceptDrop(event)) return
+    event.preventDefault()
+    dragDepth.value = 0
+    if (!props.submitting) addPickedFiles(event.dataTransfer?.files)
+  },
 }
 
-function onDragLeave(event) {
-  if (!hasDraggedFiles(event)) return
-  dragDepth.value = Math.max(0, dragDepth.value - 1)
-}
-
-function onDrop(event) {
-  dragDepth.value = 0
-  if (!props.submitting) {
-    addPickedFiles(event.dataTransfer?.files)
-  }
-}
+onMounted(() => {
+  for (const [name, handler] of Object.entries(dragHandlers)) window.addEventListener(name, handler)
+})
+onBeforeUnmount(() => {
+  for (const [name, handler] of Object.entries(dragHandlers)) window.removeEventListener(name, handler)
+})
 
 function clearPickedFiles() {
   pickedFiles.value = []
@@ -578,13 +597,9 @@ function submitAssignment() {
       </section>
 
       <form
-        class="assignment-part assignment-submit-box"
-        :class="{ 'drag-active': dragActive }"
+        ref="submitForm"
+        class="assignment-part"
         @submit.prevent="submitAssignment"
-        @dragenter.prevent="onDragEnter"
-        @dragover.prevent="onDragOver"
-        @dragleave="onDragLeave"
-        @drop.prevent="onDrop"
       >
         <h3>{{ isPastDeadline ? '补交作业' : '提交作业' }}</h3>
 
@@ -609,9 +624,11 @@ function submitAssignment() {
           </div>
         </div>
 
-        <div v-if="dragActive" class="drop-overlay" aria-hidden="true">
-          <strong>松开即可添加附件</strong>
-        </div>
+        <Teleport to="body">
+          <div v-if="dragActive" class="drop-overlay" aria-hidden="true">
+            <strong>松开即可添加附件</strong>
+          </div>
+        </Teleport>
 
         <p v-if="pickedTotalSize >= LARGE_UPLOAD_BYTES && !submitting" class="upload-hint">
           附件共 {{ formatFileSize(pickedTotalSize) }}，网络较慢时可能需要几分钟，上传期间请不要离开此页面。
