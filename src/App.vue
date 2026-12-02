@@ -815,29 +815,32 @@ async function loadActivityTasks(userId, courseRecords) {
     }
   })
 
-  const quizCalls = courseRecords.map(async (course) => {
-    const courseId = getCourseId(course)
-    if (!courseId) return []
-
-    try {
-      const quizCall = await getQuizzes(bladeToken.value, courseId)
-      log('study:quizzes:start', quizCall.request)
-      log('study:quizzes:response', quizCall.result)
-      checkAuth(quizCall.result, '测验列表')
-
-      return (quizCall.result.body?.data?.records || []).map((record) =>
-        normalizeQuiz(record, { courseId, courseName: getCourseName(course) }),
-      )
-    } catch (error) {
-      logError('study:quizzes:error', error)
-      return []
-    }
-  })
+  const quizCalls = courseRecords.map((course) => loadCourseQuizzes(course))
 
   const tasks = (await Promise.all([...surveyCalls, ...quizCalls])).flat()
 
   // 截止后还没交的问卷和测验没法再作答，不再列出；已交的测验保留，可以看卷面
   return tasks.filter((task) => !task.isOverdue)
+}
+
+// 测验接口按课程查询，读不到时返回空列表，不影响作业
+async function loadCourseQuizzes(course) {
+  const courseId = getCourseId(course)
+  if (!courseId) return []
+
+  try {
+    const quizCall = await getQuizzes(bladeToken.value, courseId)
+    log('study:quizzes:start', quizCall.request)
+    log('study:quizzes:response', quizCall.result)
+    checkAuth(quizCall.result, '测验列表')
+
+    return (quizCall.result.body?.data?.records || []).map((record) =>
+      normalizeQuiz(record, { courseId, courseName: getCourseName(course) }),
+    )
+  } catch (error) {
+    logError('study:quizzes:error', error)
+    return []
+  }
 }
 
 async function loadCourseResources(course) {
@@ -913,11 +916,14 @@ async function loadCourseAssignments(course = selectedCourse.value) {
   loadingCourseAssignments.value = true
 
   try {
-    const assignmentCall = await getAssignments(bladeToken.value, {
-      current: 1,
-      size: 9999,
-      siteId: courseId,
-    })
+    const [assignmentCall, quizzes] = await Promise.all([
+      getAssignments(bladeToken.value, {
+        current: 1,
+        size: 9999,
+        siteId: courseId,
+      }),
+      loadCourseQuizzes(course),
+    ])
 
     log('study:course-assignments:start', assignmentCall.request)
     log('study:course-assignments:response', assignmentCall.result)
@@ -925,15 +931,17 @@ async function loadCourseAssignments(course = selectedCourse.value) {
 
     if (requestId !== courseAssignmentRequestId) return
 
-    courseAssignments.value = sortAssignments(
-      (assignmentCall.result.body?.data?.records || []).map((record) =>
+    // 测验不在作业接口里，和首页一样并进来；截止后没交的测验已无法作答，不列出
+    courseAssignments.value = sortAssignments([
+      ...(assignmentCall.result.body?.data?.records || []).map((record) =>
         normalizeAssignment({
           ...record,
           siteId: courseId,
           siteName: getCourseName(course),
         }),
       ),
-    )
+      ...quizzes.filter((quiz) => !quiz.isOverdue),
+    ])
   } catch (error) {
     if (requestId !== courseAssignmentRequestId) return
 
@@ -1671,7 +1679,7 @@ onUnmounted(() => {
         :show-controls="false"
         :subtitle="selectedCourse?.siteName || '当前课程'"
         title="课程作业"
-        @select="openAssignment"
+        @select="openTodoItem"
       />
     </template>
 
