@@ -542,8 +542,10 @@ summary:focus-visible {
   max-width: 572px;
   gap: 16px;
 }
+/* 概览不带框，左右缩进一个卡片边框加内边距，和上下卡片里的内容对齐 */
 .study-overview {
   display: block;
+  padding: 0 calc(var(--card-padding) + 1px);
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -617,6 +619,9 @@ summary:focus-visible {
   .panel,
   .section-block {
     padding: 20px;
+  }
+  .study-overview {
+    padding: 0 21px;
   }
 }
 @media (max-width: 768px) {
