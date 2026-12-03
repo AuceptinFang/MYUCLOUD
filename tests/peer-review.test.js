@@ -193,9 +193,32 @@ test('完整分页读取；列表不完整时不静默当作全部评完', async
 test('互评待办读取失败有错误标记并保留该作业的旧结果', async () => {
   const assignment = { id: 'a1', raw: { assignmentType: 0, isOpenEvaluation: 1 } }
   const previous = [{ activityId: 'a1', pendingCount: 2 }]
-  const data = await loadPeerReviewTasks('token', [assignment], { previous, api: { getAssignmentDetail: async () => { throw new Error('offline') } } })
+  const reported = []
+  const data = await loadPeerReviewTasks('token', [assignment], {
+    previous,
+    api: { getAssignmentDetail: async () => { throw new Error('offline') } },
+    onError: (id, error) => reported.push([id, error.message]),
+  })
   assert.deepEqual(data.tasks, previous)
   assert.deepEqual(data.errors, ['a1'])
+  assert.deepEqual(reported, [['a1', 'offline']])
+})
+
+test('互评待办偶发失败时重读一次，重读成功不算失败', async () => {
+  const assignment = { id: 'a1', title: 'Lab', raw: { assignmentType: 0, isOpenEvaluation: 1 } }
+  let detailCalls = 0
+  const api = {
+    getAssignmentDetail: async () => {
+      if (++detailCalls === 1) throw new Error('timeout')
+      return result({ assignmentType: 0, isOpenEvaluation: 1, assignmentMutualEvaluation: {} })
+    },
+    getPeerReviews: async () => result({ records: [{ id: 'r1', isEvaluated: 0, canEnter: true }], total: 1 }),
+  }
+  const data = await loadPeerReviewTasks('token', [assignment], { api })
+  assert.equal(detailCalls, 2)
+  assert.deepEqual(data.errors, [])
+  assert.equal(data.tasks.length, 1)
+  assert.equal(data.tasks[0].pendingCount, 1)
 })
 
 test('一键互评仅提交未评且可评记录，已有评分不覆盖，逐份核对', async () => {

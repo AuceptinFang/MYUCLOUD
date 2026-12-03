@@ -789,10 +789,15 @@ async function refreshPeerReviewTasks() {
   if (!token) return
   const session = ucloudSession.value
   const request = ++peerTodoRequest
-  const { tasks, errors } = await loadPeerReviewTasks(token, assignments.value, { previous: peerReviewTasks.value })
+  // 作业列表含往届全部作业，能对上本学期课程的才有 courseId，只给这些查互评
+  const current = assignments.value.filter((assignment) => assignment.courseId)
+  const { tasks, errors } = await loadPeerReviewTasks(token, current, {
+    previous: peerReviewTasks.value,
+    onError: (assignmentId, error) => log('study:peer-review:item-error', { assignmentId, message: error?.message }),
+  })
   if (session !== ucloudSession.value || request !== peerTodoRequest) return
   peerReviewTasks.value = tasks
-  peerTodoWarning.value = errors.length ? '部分互评待办未能更新，请刷新重试；作业提交状态不代表互评已完成。' : ''
+  peerTodoWarning.value = errors.length ? '部分互评待办未能更新' : ''
 }
 
 // 问卷和测验各自单独请求，读不到时不影响作业列表
@@ -1582,7 +1587,7 @@ onUnmounted(() => {
       <section v-if="studyError" class="notice error">
         {{ studyError }}
       </section>
-      <section v-if="peerTodoWarning" class="notice warning" role="status">{{ peerTodoWarning }} <button class="button-secondary" type="button" @click="refreshPeerReviewTasks">刷新互评待办</button></section>
+      <section v-if="peerTodoWarning" class="notice warning" role="status">{{ peerTodoWarning }} <button class="button-secondary" type="button" @click="refreshPeerReviewTasks">重试</button></section>
 
       <section v-if="userInfo" class="study-overview" aria-label="学习概览">
         <div class="overview-heading">

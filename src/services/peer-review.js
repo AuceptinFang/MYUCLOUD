@@ -1,7 +1,6 @@
 import { getAssignmentDetail, assertUcloudOk } from '../api/ucloud.js'
 import { getPeerReviews, getPeerReview, submitPeerReview } from '../api/peer-review.js'
 import { canReview, hasPeerReview, normalizePeerReviewTask, actionableReviewRows, reviewPayload } from '../utils/peer-review.js'
-
 const defaultApi = { getPeerReviews, getPeerReview, submitPeerReview, getAssignmentDetail }
 function dataOf(call, label) { assertUcloudOk(call.result, label); return call.result.body?.data }
 
@@ -21,21 +20,27 @@ export async function getAllPeerReviews(token, assignmentId, { signal, api = def
   }
 }
 
-export async function loadPeerReviewTasks(token, assignments, { previous = [], api = defaultApi } = {}) {
+export async function loadPeerReviewTasks(token, assignments, { previous = [], api = defaultApi, onError = () => {} } = {}) {
   const errors = []
   const tasks = []
   const queue = assignments.filter((assignment) => hasPeerReview(assignment))
   let cursor = 0
+  async function load(assignment) {
+    const detail = dataOf(await api.getAssignmentDetail(token, String(assignment.id)), '读取互评信息')
+    if (!hasPeerReview(assignment, detail)) return null
+    const rows = await getAllPeerReviews(token, String(assignment.id), { api })
+    return rows.length ? normalizePeerReviewTask(assignment, detail, rows) : null
+  }
   async function worker() {
     while (cursor < queue.length) {
       const assignment = queue[cursor++]
       try {
-        const detail = dataOf(await api.getAssignmentDetail(token, String(assignment.id)), '读取互评信息')
-        if (!hasPeerReview(assignment, detail)) continue
-        const rows = await getAllPeerReviews(token, String(assignment.id), { api })
-        if (rows.length) tasks.push(normalizePeerReviewTask(assignment, detail, rows))
-      } catch {
+        // 都是只读请求，一次加载要读几十份作业，偶发超时或网关错误时重读一次再算失败
+        const task = await load(assignment).catch(() => load(assignment))
+        if (task) tasks.push(task)
+      } catch (error) {
         errors.push(String(assignment.id))
+        onError(String(assignment.id), error)
         const old = previous.find((task) => task.activityId === String(assignment.id))
         if (old) tasks.push(old)
       }
