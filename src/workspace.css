@@ -149,10 +149,6 @@ summary:focus-visible {
   font-weight: 600;
   letter-spacing: -0.6px;
 }
-.page-description {
-  color: #949aa4;
-  font-size: 12px;
-}
 .workspace-content {
   display: grid;
   gap: var(--section-gap);
@@ -661,9 +657,6 @@ summary:focus-visible {
   }
   .system-page-title h1 {
     font-size: 22px;
-  }
-  .page-description {
-    display: none;
   }
   .workspace-content {
     gap: 20px;

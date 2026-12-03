@@ -96,7 +96,6 @@ onUnmounted(() => {
     <section class="system-main" aria-label="当前页面">
       <div class="system-page-title">
         <h1>{{ pageTitle }}</h1>
-        <span v-if="activeView === 'study'" class="page-description">课程资料与作业安排</span>
       </div>
       <p v-if="STATIC_PREVIEW" class="notice" role="status">{{ PREVIEW_MESSAGE }}</p>
       <div ref="content" id="workspace-content" class="workspace-content" tabindex="-1">
