@@ -1,10 +1,11 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import JwglAuthBar from './JwglAuthBar.vue'
 import { jwglLoggedIn, jwglRequest, jwglSessionId, jwglUsername } from '../../api/jwgl.js'
 import {
   TIMETABLE_KEY, currentTimetableWeek, groupTimetableCourses, mergeTimetableWeek, readTimetableCache,
   LEGACY_TIMETABLE_NOTES_KEY, migrateLegacyTimetableNotes, readTimetableNotes, writeTimetableNote,
+  readTimetableExams, writeTimetableExams, timetableExams, timetableWeekOf,
 } from '../../utils/timetable.js'
 
 const error = ref('')
@@ -23,7 +24,12 @@ const mode = ref(cache.value?.mode || '')
 const modes = computed(() => cache.value?.weeks[0]?.modes || [])
 const weeks = computed(() => cache.value?.weeks || [])
 const current = computed(() => weeks.value.find((week) => week.week === selectedWeek.value))
-const groups = computed(() => Array.from({ length: 7 }, (_, index) => groupTimetableCourses(current.value?.courses || [], index + 1)))
+const exams = ref([])
+const unscheduledExams = computed(() => exams.value.filter((exam) => !exam.date))
+const groups = computed(() => {
+  const courses = current.value ? [...current.value.courses, ...timetableExams(exams.value, current.value)] : []
+  return Array.from({ length: 7 }, (_, index) => groupTimetableCourses(courses, index + 1))
+})
 const savedAt = computed(() => cache.value ? new Date(cache.value.savedAt).toLocaleString('zh-CN', { hour12: false }) : '')
 const missingWeeks = computed(() => (current.value?.weeks || []).filter((week) => !weeks.value.some((saved) => saved.week === week)))
 const notes = ref({})
@@ -35,6 +41,7 @@ watch(cache, (value, previous) => {
   try {
     legacyNotes.value = value ? migrateLegacyTimetableNotes(localStorage, value) : {}
     notes.value = value ? readTimetableNotes(localStorage, value.username) : {}
+    exams.value = value ? readTimetableExams(localStorage, value.username) : []
   } catch {
     storageWarning.value = '无法读取本地课表备注。'
   }
@@ -55,39 +62,15 @@ let controller
 onBeforeUnmount(() => controller?.abort())
 watch(jwglSessionId, () => controller?.abort(), { flush: 'sync' })
 
-async function syncTimetable() {
+// 同一时间只跑一个同步；换了教务账号或离开页面就取消
+async function runSync(task) {
   if (busy.value || !jwglLoggedIn.value) return
   busy.value = true
   error.value = ''
   controller = new AbortController()
-  const syncingUsername = jwglUsername.value
-  const syncingSession = jwglSessionId.value
-  const request = (body) => jwglRequest('/api/jwgl/timetable', body, { signal: controller.signal })
-  function saveWeek(timetable) {
-    if (syncingSession !== jwglSessionId.value || controller.signal.aborted) throw new DOMException('同步已取消', 'AbortError')
-    const updated = mergeTimetableWeek(cache.value, syncingUsername, timetable)
-    const keepSelection = cache.value?.username === syncingUsername
-      && updated.weeks.some((week) => week.week === selectedWeek.value)
-    storageWarning.value = ''
-    try { localStorage.setItem(TIMETABLE_KEY, JSON.stringify(updated)) } catch {
-      storageWarning.value = '课表已加载，但浏览器未能保存本地数据；关闭页面后需要重新同步。'
-    }
-    cache.value = updated
-    if (!keepSelection) selectedWeek.value = currentTimetableWeek(updated.weeks) ?? timetable.week
-    mode.value = timetable.mode
-  }
+  const sync = { username: jwglUsername.value, session: jwglSessionId.value, signal: controller.signal }
   try {
-    progress.value = '正在读取课表周次…'
-    const { timetable: first } = await request(mode.value ? { mode: mode.value } : {})
-    saveWeek(first)
-    let loadedCount = 1
-    for (const week of first.weeks) {
-      if (week === first.week) continue
-      progress.value = `正在同步第 ${week} 周（${loadedCount}/${first.weeks.length}）…`
-      const { timetable } = await request({ week, mode: first.mode })
-      saveWeek(timetable)
-      loadedCount += 1
-    }
+    await task(sync)
   } catch (cause) {
     if (cause.name !== 'AbortError') error.value = `${cause.message}${cache.value ? '，可继续查看已保存的课表。' : ''}`
   } finally {
@@ -95,6 +78,64 @@ async function syncTimetable() {
     progress.value = ''
   }
 }
+
+function checkSync(sync) {
+  if (sync.session !== jwglSessionId.value || sync.signal.aborted) throw new DOMException('同步已取消', 'AbortError')
+}
+
+const requestWeek = (sync, body) => jwglRequest('/api/jwgl/timetable', body, { signal: sync.signal })
+
+function saveWeek(sync, timetable) {
+  checkSync(sync)
+  const updated = mergeTimetableWeek(cache.value, sync.username, timetable)
+  const keepSelection = cache.value?.username === sync.username
+    && updated.weeks.some((week) => week.week === selectedWeek.value)
+  storageWarning.value = ''
+  try { localStorage.setItem(TIMETABLE_KEY, JSON.stringify(updated)) } catch {
+    storageWarning.value = '课表已加载，但浏览器未能保存本地数据；关闭页面后需要重新同步。'
+  }
+  cache.value = updated
+  if (!keepSelection) selectedWeek.value = currentTimetableWeek(updated.weeks) ?? timetable.week
+  mode.value = timetable.mode
+}
+
+async function syncExams(sync) {
+  progress.value = '正在读取考试安排…'
+  const { exams: list } = await jwglRequest('/api/jwgl/exams', {}, { signal: sync.signal })
+  checkSync(sync)
+  try { writeTimetableExams(localStorage, sync.username, list) } catch {
+    storageWarning.value = '考试安排已加载，但浏览器未能保存本地数据。'
+  }
+  if (cache.value?.username === sync.username) exams.value = list
+}
+
+const syncTimetable = () => runSync(async (sync) => {
+  progress.value = '正在读取课表周次…'
+  const { timetable: first } = await requestWeek(sync, mode.value ? { mode: mode.value } : {})
+  saveWeek(sync, first)
+  let loadedCount = 1
+  for (const week of first.weeks) {
+    if (week === first.week) continue
+    progress.value = `正在同步第 ${week} 周（${loadedCount}/${first.weeks.length}）…`
+    const { timetable } = await requestWeek(sync, { week, mode: first.mode })
+    saveWeek(sync, timetable)
+    loadedCount += 1
+  }
+  await syncExams(sync)
+})
+
+// 打开课表页时自动更新考试安排；考试所在的周还没同步过，就顺带把这几周补上
+const refreshExams = () => runSync(async (sync) => {
+  await syncExams(sync)
+  const available = weeks.value[0]?.weeks || []
+  const examWeeks = new Set(exams.value.filter((exam) => exam.date).map((exam) => timetableWeekOf(weeks.value, exam.date)))
+  for (const week of [...examWeeks].filter((week) => available.includes(week) && !weeks.value.some((saved) => saved.week === week))) {
+    progress.value = `正在同步第 ${week} 周…`
+    const { timetable } = await requestWeek(sync, { week, mode: cache.value.mode })
+    saveWeek(sync, timetable)
+  }
+})
+onMounted(() => { if (cache.value?.username === jwglUsername.value) refreshExams() })
 
 const vFocus = { mounted: (el) => el.focus() }
 
@@ -160,8 +201,9 @@ function saveNote() {
         </div>
         <p>{{ cache.username }} · 本地课表 · 同步于 {{ savedAt }}</p>
         <p v-if="missingWeeks.length && !busy">已保存 {{ weeks.length }} 周课表，尚有 {{ missingWeeks.length }} 周未同步。</p>
+        <p v-if="unscheduledExams.length">由教师自行安排考试：{{ unscheduledExams.map((exam) => exam.name).join('、') }}</p>
       </div>
-      <p v-if="!current.courses.length" class="notice">第 {{ selectedWeek }} 周暂无课程。</p>
+      <p v-if="!groups.some((day) => day.length)" class="notice">第 {{ selectedWeek }} 周暂无课程。</p>
 
       <div class="timetable-scroll" tabindex="0" aria-label="每周课表，可横向滚动">
         <table class="timetable-grid">
@@ -176,24 +218,33 @@ function saveNote() {
               <template v-for="day in 7" :key="day">
                 <td
                   v-if="!isCovered(day, period.number)"
-                  :class="{ 'timetable-course-cell': groupAt(day, period.number) }"
+                  :class="{ 'timetable-course-cell': groupAt(day, period.number), 'timetable-exam-cell': groupAt(day, period.number)?.courses.some((course) => course.exam) }"
                   :rowspan="groupAt(day, period.number) ? groupAt(day, period.number).end - period.number + 1 : 1"
                 >
                   <article v-for="(course, index) in groupAt(day, period.number)?.courses || []" :key="index" class="timetable-course">
-                    <strong>{{ course.name }}</strong>
-                    <span>{{ course.location || '地点未标注' }}</span>
-                    <span v-if="course.campus">{{ course.campus }}</span>
-                    <small>第 {{ course.start }}–{{ course.end }} 节</small>
-                    <details><summary>课程详情</summary><p v-for="detail in course.details" :key="detail">{{ detail }}</p></details>
-                    <form v-if="editingNote?.slot === `${day}-${period.number}-${index}`" class="timetable-note-editor" @submit.prevent="saveNote" @keydown.esc="editingNote = null">
-                      <textarea v-model="editingNote.text" v-focus :aria-label="`${course.name}备注`" @keydown.enter.meta.prevent="saveNote" @keydown.enter.ctrl.prevent="saveNote"></textarea>
-                      <div class="inline-actions">
-                        <button type="submit">保存</button>
-                        <button class="button-secondary" type="button" @click="editingNote = null">取消</button>
-                      </div>
-                    </form>
-                    <button v-else-if="notes[course.name]" class="timetable-note" type="button" title="编辑课程备注" @click="editNote(course, `${day}-${period.number}-${index}`)">{{ notes[course.name] }}</button>
-                    <button v-else class="timetable-note-add" type="button" :aria-label="`为${course.name}添加备注`" @click="editNote(course, `${day}-${period.number}-${index}`)">+ 备注</button>
+                    <template v-if="course.exam">
+                      <strong>{{ course.name }}</strong>
+                      <span class="timetable-exam-time">考试 {{ course.exam.start }}–{{ course.exam.end }}</span>
+                      <span>{{ course.location || '地点未标注' }}</span>
+                      <span v-if="course.campus">{{ course.campus }}</span>
+                      <span v-if="course.exam.seat">座位号 {{ course.exam.seat }}</span>
+                    </template>
+                    <template v-else>
+                      <strong>{{ course.name }}</strong>
+                      <span>{{ course.location || '地点未标注' }}</span>
+                      <span v-if="course.campus">{{ course.campus }}</span>
+                      <small>第 {{ course.start }}–{{ course.end }} 节</small>
+                      <details><summary>课程详情</summary><p v-for="detail in course.details" :key="detail">{{ detail }}</p></details>
+                      <form v-if="editingNote?.slot === `${day}-${period.number}-${index}`" class="timetable-note-editor" @submit.prevent="saveNote" @keydown.esc="editingNote = null">
+                        <textarea v-model="editingNote.text" v-focus :aria-label="`${course.name}备注`" @keydown.enter.meta.prevent="saveNote" @keydown.enter.ctrl.prevent="saveNote"></textarea>
+                        <div class="inline-actions">
+                          <button type="submit">保存</button>
+                          <button class="button-secondary" type="button" @click="editingNote = null">取消</button>
+                        </div>
+                      </form>
+                      <button v-else-if="notes[course.name]" class="timetable-note" type="button" title="编辑课程备注" @click="editNote(course, `${day}-${period.number}-${index}`)">{{ notes[course.name] }}</button>
+                      <button v-else class="timetable-note-add" type="button" :aria-label="`为${course.name}添加备注`" @click="editNote(course, `${day}-${period.number}-${index}`)">+ 备注</button>
+                    </template>
                   </article>
                 </td>
               </template>
@@ -244,6 +295,8 @@ th small { display: block; margin-top: 5px; font-size: 10px; font-weight: 400; c
 tbody tr { height: 70px; }
 td { vertical-align: top; }
 .timetable-course-cell { background: #eef4fb; box-shadow: inset 3px 0 var(--cloud-blue); }
+.timetable-exam-cell { background: var(--deadline-red-soft); box-shadow: inset 3px 0 var(--deadline-red); }
+.timetable-course .timetable-exam-time { color: var(--deadline-red); font-weight: 650; }
 .timetable-course { display: grid; gap: 7px; padding: 10px; overflow-wrap: anywhere; }
 .timetable-course + .timetable-course { border-top: 1px solid var(--line); }
 .timetable-course strong { font-size: 13px; }

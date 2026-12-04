@@ -4,7 +4,7 @@ import { readJson } from '../http.js'
 
 export function createJwglRoutes(service) {
   const routes = new Hono()
-  for (const action of ['login', 'courses', 'timetable', 'session', 'logout']) {
+  for (const action of ['login', 'courses', 'timetable', 'exams', 'session', 'logout']) {
     routes.post(`/${action}`, async (c) => c.json(await service[action](await readJson(c.req.raw))))
   }
   for (const action of ['evaluate', 'submit']) {

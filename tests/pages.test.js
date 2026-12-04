@@ -7,7 +7,7 @@ import { build, createServer } from 'vite'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { parseTimetable } from '../server/parsers/timetable.js'
-import { mergeTimetableWeek, TIMETABLE_KEY } from '../src/utils/timetable.js'
+import { mergeTimetableWeek, TIMETABLE_EXAMS_KEY, TIMETABLE_KEY } from '../src/utils/timetable.js'
 
 test('Pages 构建适配项目子路径，且不包含本地插件、调试页及私有字体', { timeout: 30000 }, async (t) => {
   const outDir = mkdtempSync(join(tmpdir(), 'myucloud-pages-'))
@@ -28,7 +28,11 @@ test('Pages 构建适配项目子路径，且不包含本地插件、调试页�
 test('未配置后端的 Pages 仍保留只读预览和课表缓存', { timeout: 30000 }, async (t) => {
   const week = parseTimetable(readFileSync(new URL('./fixtures/timetable.html', import.meta.url), 'utf8'))
   const cache = mergeTimetableWeek(null, 'cached-student', week)
-  const storage = new Map([[TIMETABLE_KEY, JSON.stringify(cache)], ['mock-ucloud-blade-auth', 'private-token']])
+  const exam = { time: '', date: '2026-09-09', start: '08:00', end: '09:35', location: '考场-1', campus: '', seat: '' }
+  const exams = { 'cached-student': [{ ...exam, name: '期末测试' }, { ...exam, name: '自定考试课', time: '由教师自行安排', date: '', start: '', end: '' }] }
+  const storage = new Map([
+    [TIMETABLE_KEY, JSON.stringify(cache)], [TIMETABLE_EXAMS_KEY, JSON.stringify(exams)], ['mock-ucloud-blade-auth', 'private-token'],
+  ])
   for (const [key, value] of Object.entries({
     localStorage: { getItem: (name) => storage.get(name) ?? null },
     window: { location: { hash: '#timetable', origin: 'https://example.github.io' }, addEventListener() {} },
@@ -53,6 +57,8 @@ test('未配置后端的 Pages 仍保留只读预览和课表缓存', { timeout:
   assert.match(html, /此预览未连接后端/)
   assert.match(html, /cached-student/)
   assert.match(html, /测试课程 &amp; 实验/)
+  assert.match(html, /timetable-exam-cell[^>]*><!--\[--><article[^>]*><!--\[--><strong[^>]*>期末测试<\/strong><span class="timetable-exam-time"[^>]*>考试 08:00–09:35<\/span><span[^>]*>考场-1</)
+  assert.match(html, /由教师自行安排考试：自定考试课/)
   assert.match(html, /id="jwgl-password"[^>]*disabled/)
   assert.equal(requests, 0)
   assert.equal(storage.get(TIMETABLE_KEY), JSON.stringify(cache))

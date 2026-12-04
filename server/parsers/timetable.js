@@ -1,4 +1,4 @@
-function text(html = '') {
+export function text(html = '') {
   const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
   return html.replace(/<[^>]*>/g, ' ')
     .replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (match, entity) => {
@@ -46,6 +46,8 @@ export function parseTimetable(html) {
     const name = text(match[2].match(/<h4\b[^>]*>([\s\S]*?)<\/h4>/i)?.[1])
     const details = [...match[2].matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)].map((item) => text(item[1]))
     const field = (label) => details.find((item) => item.startsWith(label))?.replace(new RegExp(`^${label}[:：]\\s*`), '') || ''
+    // 考试周的周课表里会混进期末考试（「考试时间」），但不从整节开始的场次会被漏掉，考试统一从考试安排页读取
+    if (!field('上课时间') && field('考试时间')) continue
     const schedule = field('上课时间')
     const slots = schedule.match(/\[([\d\s,，\-]+)\]节/)?.[1].match(/\d+/g)?.map(Number) || []
     if (!name || day < 1 || day > 7 || !slots.length || !slots.every((slot) => periods.some((period) => period.number === slot))) {

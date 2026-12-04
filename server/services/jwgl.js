@@ -1,5 +1,6 @@
 import { ApiError } from '../http.js'
 import { parseTimetable } from '../parsers/timetable.js'
+import { parseExams } from '../parsers/exams.js'
 
 const JWGL_BASE = 'https://jwgl.bupt.edu.cn'
 
@@ -604,6 +605,15 @@ export function createJwglService(getSessionStore) {
         }
         return { success: true, timetable }
       })
+    },
+
+    async exams({ sessionId }) {
+      return withSession(sessionId, async (session) => {
+        const response = await jwglGet('/jsxsd/xsks/xsksap_list', session.cookies, `${JWGL_BASE}/jsxsd/xsks/xsksap_query`)
+        session.cookies = response.cookies
+        getSessionStore().set(sessionId, session)
+        try { return { success: true, exams: parseExams(response.body) } } catch (error) { throw new ApiError(502, error.message) }
+      }, true)
     },
 
     async session({ sessionId }) {

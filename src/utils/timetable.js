@@ -71,6 +71,53 @@ export function groupTimetableCourses(courses, day) {
   return groups
 }
 
+// 日期落在第几周，按已保存周次推算学期第 0 周的周一
+export function timetableWeekOf(weeks, date) {
+  if (!weeks.length) return undefined
+  return Math.floor((Date.parse(`${date}T00:00:00Z`) - semesterStart(weeks[0])) / (7 * 86400000))
+}
+
+// 考试安排按账号保存，与课表缓存分开，同步单周课表时不会被覆盖。
+export const TIMETABLE_EXAMS_KEY = 'mock-ucloud-exams-v1'
+
+function validExam(exam) {
+  return exam && typeof exam.name === 'string' && typeof exam.time === 'string'
+    && ['date', 'start', 'end', 'location', 'campus', 'seat'].every((key) => typeof exam[key] === 'string')
+}
+
+export function readTimetableExams(storage, username) {
+  const exams = JSON.parse(storage.getItem(TIMETABLE_EXAMS_KEY) || '{}')?.[username]
+  return Array.isArray(exams) ? exams.filter(validExam) : []
+}
+
+export function writeTimetableExams(storage, username, exams) {
+  const all = JSON.parse(storage.getItem(TIMETABLE_EXAMS_KEY) || '{}') || {}
+  storage.setItem(TIMETABLE_EXAMS_KEY, JSON.stringify({ ...all, [username]: exams }))
+}
+
+function minutes(time) {
+  const [hours, mins] = time.split(':').map(Number)
+  return hours * 60 + mins
+}
+
+// 考试按日期放到当周对应的那天，占满时间覆盖到的节次：16:10–18:10 占第 9–11 节，10:40–12:40 占第 4–5 节
+export function timetableExams(exams, week) {
+  const date = new Date(`${week.date}T00:00:00Z`)
+  const monday = date.getTime() - ((date.getUTCDay() + 6) % 7) * 86400000
+  const periods = week.periods.map((period) => {
+    const [from, to] = period.time.match(/\d{2}:\d{2}/g) || []
+    return { number: period.number, from: from && minutes(from), to: to && minutes(to) }
+  }).filter((period) => period.to !== undefined)
+  return exams.flatMap((exam) => {
+    if (!exam.date || !exam.start || !exam.end) return []
+    const day = (Date.parse(`${exam.date}T00:00:00Z`) - monday) / 86400000 + 1
+    if (!Number.isInteger(day) || day < 1 || day > 7) return []
+    const covered = periods.filter((period) => period.to > minutes(exam.start) && period.from < minutes(exam.end))
+    if (!covered.length) return []
+    return [{ name: exam.name, day, start: covered[0].number, end: covered.at(-1).number, location: exam.location, campus: exam.campus, exam }]
+  })
+}
+
 // 备注按课程名保存，同一课程在所有周次、时段共用；与课表缓存分开，重新同步不会丢失。
 export const TIMETABLE_NOTES_KEY = 'mock-ucloud-course-notes-v1'
 
