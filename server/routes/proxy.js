@@ -17,8 +17,14 @@ export function mountProxyRoutes(app) {
       const target = new URL(rule.origin)
       target.pathname = rule.keepPrefix ? incoming.pathname : incoming.pathname.slice(rule.prefix.length) || '/'
       target.search = incoming.search
-      const request = new Request(target, c.req.raw)
+      // 经 Cloudflare 隧道进来的 GET 偶尔带 Content-Length: 0 或 chunked，workerd 会给它一个空请求体，
+      // 原样复制就报「GET 不能带请求体」。GET 和 HEAD 只转发方法和请求头。
+      const bodyless = c.req.method === 'GET' || c.req.method === 'HEAD'
+      const request = bodyless
+        ? new Request(target, { method: c.req.method, headers: c.req.raw.headers, signal: c.req.raw.signal })
+        : new Request(target, c.req.raw)
       request.headers.delete('host')
+      if (bodyless) request.headers.delete('content-length')
       if (rule.source) {
         request.headers.set('Origin', rule.source)
         request.headers.set('Referer', `${rule.source}/`)

@@ -123,6 +123,21 @@ test('业务代理保留上传请求体和鉴权头，Office 代理保留路径'
   assert.equal(new URL(received[2].url).origin, 'https://fileucloud.bupt.edu.cn')
 })
 
+test('GET 带着 Content-Length: 0 进来时照常转发，不带请求体', async (t) => {
+  let incoming
+  t.mock.method(globalThis, 'fetch', async (request) => { incoming = request; return Response.json({ code: 200 }) })
+  const { app } = backend()
+  const raw = new Request('http://localhost/ucloud/ykt-site/work/detail?assignmentId=1', { headers: { 'Content-Length': '0', 'Blade-Auth': 'token' } })
+  // 经 Cloudflare 隧道进来的 GET 偶尔带 Content-Length: 0 或 chunked，workerd 里这种请求的 body 不是 null
+  Object.defineProperty(raw, 'body', { value: new ReadableStream() })
+  const response = await app.fetch(raw)
+  assert.equal(response.status, 200)
+  assert.equal(incoming.method, 'GET')
+  assert.equal(incoming.body, null)
+  assert.equal(incoming.headers.get('Blade-Auth'), 'token')
+  assert.equal(incoming.headers.has('Content-Length'), false)
+})
+
 test('代理直接返回流，不等完整文件下载后再响应', async (t) => {
   let source
   t.mock.method(globalThis, 'fetch', async () => new Response(new ReadableStream({ start(controller) { source = controller } })))
